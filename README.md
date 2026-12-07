@@ -35,20 +35,26 @@ You can also run `./gradlew -p source/desktop :desktop:tasks` to list other opti
 
 ## Publishing the desktop ZIP
 
-Push to `mod` to build the Classic 5 desktop ZIP. The ZIP and its SHA-256
-checksum are available in the workflow run's `geogebra-classic-5-desktop` artifact.
-
-To publish the same files to GitHub Releases, push a new `mod-v*` tag from
-`mod`, for example:
+Push to `mod` to build the Linux x86-64 Classic 5 portable ZIP. The
+`geogebra-classic-5-linux-portable` Actions artifact contains the ZIP and its
+SHA-256 checksum. Pushing a new `mod-v*` tag publishes both files to GitHub Releases.
 
 ```sh
 git tag mod-v5.4.938.0-1
 git push origin mod-v5.4.938.0-1
 ```
 
-Build locally with `./gradlew -p source/desktop :desktop:distZip` using Java 17.
-Extract the ZIP and run `desktop/bin/desktop` (or `desktop/bin/desktop.bat` on
-Windows) with Java 25.
+The package follows the official Linux portable layout. The build compiles the
+tagged source, applies the project's conservative ProGuard rules, and groups the
+application classes and resources into release-style JARs. The checksum-pinned
+official 5.4.938.0 reference archive supplies the Bash launchers and bundled Zulu
+Java 25 runtime. The inferred JAR grouping and ProGuard rules approximate the
+official build. This package is a source rebuild.
+
+To build locally, select a Java 17 JDK and run
+`scripts/portable/build.sh /tmp/geogebra-portable.zip` from the repository root
+with Python 3.12 or newer. Extract the resulting ZIP and run
+`bash ./geogebra-portable` from its top-level directory.
 
 ## Setup the development environment
 

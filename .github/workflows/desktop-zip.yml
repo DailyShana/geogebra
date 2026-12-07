@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  ARCHIVE: GeoGebra-Classic-5-desktop.zip
+  ARCHIVE: GeoGebra-Classic-5-Linux-x86_64-portable.zip
 
 jobs:
   build:
@@ -23,22 +23,20 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
-          distribution: temurin
-          java-version: '17'
+          distribution: zulu
+          java-version: '17.0.21.1+2'
           cache: gradle
       - name: Build and verify the ZIP
         shell: bash
         run: |
-          ./gradlew --no-daemon --console=plain -p source/desktop :desktop:distZip
-          mkdir -p release
-          cp source/desktop/desktop/build/distributions/desktop.zip "release/$ARCHIVE"
+          scripts/portable/build.sh "release/$ARCHIVE"
           cd release
           unzip -tq "$ARCHIVE"
           sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
       - name: Upload desktop ZIP
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: geogebra-classic-5-desktop
+          name: geogebra-classic-5-linux-portable
           path: release/
           if-no-files-found: error
           compression-level: 0
@@ -53,7 +51,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: geogebra-classic-5-desktop
+          name: geogebra-classic-5-linux-portable
           path: release
       - name: Publish ZIP and checksum
         shell: bash
@@ -66,4 +64,4 @@ jobs:
           gh release create "$RELEASE_TAG" "$ARCHIVE" "$ARCHIVE.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "GeoGebra Classic 5 ($RELEASE_TAG)" \
-            --notes "Desktop ZIP built from $GITHUB_SHA. Run with Java 25."
+            --notes "Linux x86-64 portable ZIP built from $GITHUB_SHA. Extract and run bash ./geogebra-portable."

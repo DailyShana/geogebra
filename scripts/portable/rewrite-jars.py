@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Build an experimental ProGuard pass over the repository's desktop application JARs."""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+from zipfile import ZipFile
+
+VERSION = "7.10.0"
+PUBLISHER_SHA256 = "5aa88c434766a057a2ead3412acc01022bb444f9f1bfbae690a1d48b2006b242"
+RELEASE_URL = f"https://github.com/Guardsquare/proguard/releases/download/v{VERSION}/proguard-{VERSION}.zip"
+APPLICATION_JARS = (
+    "canvas-base.jar",
+    "canvas-desktop.jar",
+    "common-jre.jar",
+    "common.jar",
+    "desktop.jar",
+    "editor-base-1.0.jar",
+    "editor-desktop.jar",
+    "giac-jni.jar",
+    "jogl2.jar",
+    "keyboard-base.jar",
+    "renderer-base-0.1.jar",
+    "renderer-desktop.jar",
+)
+COMMON_RULES = """\
+-dontshrink
+-dontoptimize
+-keepdirectories
+-keeppackagenames **
+-keepattributes Exceptions,Signature,*Annotation*,InnerClasses,EnclosingMethod,MethodParameters,NestHost,NestMembers,Record,PermittedSubclasses
+
+-keep public class org.geogebra.desktop.GeoGebra {
+    public static void main(java.lang.String[]);
+}
+-keep public class org.geogebra.desktop.GeoGebra3D {
+    public static void main(java.lang.String[]);
+}
+-keep class geogebra.GeoGebra3D {
+    public static void main(java.lang.String[]);
+}
+
+-keep class **.plugin.** { *; }
+-keep class org.geogebra.common.jre.headless.** { *; }
+-keepclasseswithmembers class * {
+    native <methods>;
+}
+-keepclassmembers class * implements java.io.Serializable { *; }
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+"""
+MEMBERS_RULES = """\
+# Use the same entry paths when repacking into the reference JAR layout.
+-keepnames class **
+# Preserve external and package APIs. GeoGebra's internal launch helpers are
+# excluded so their transformation can be compared against the release.
+-keepclassmembers class !org.geogebra.desktop.GeoGebra,** {
+    !private <fields>;
+    !private <methods>;
+}
+"""
+
+
+def release_jar(tools):
+    tools.mkdir(exist_ok=True)
+    archive = tools / f"proguard-{VERSION}.zip"
+    with tempfile.TemporaryDirectory(prefix="proguard-download-", dir=tools) as temporary:
+        candidate = archive
+        if not archive.is_file():
+            candidate = Path(temporary) / archive.name
+            subprocess.run(
+                ["curl", "-fLsS", "--retry", "2", "--max-time", "180",
+                 "-o", str(candidate), RELEASE_URL],
+                check=True,
+            )
+        with candidate.open("rb") as source:
+            if hashlib.file_digest(source, "sha256").hexdigest() != PUBLISHER_SHA256:
+                raise SystemExit(f"Hash mismatch for {candidate}")
+        if candidate != archive:
+            candidate.replace(archive)
+        jar = Path(temporary) / f"proguard-{VERSION}.jar"
+        with ZipFile(archive) as source:
+            with source.open(f"proguard-{VERSION}/lib/proguard.jar") as launch_jar:
+                with jar.open("wb") as output:
+                    shutil.copyfileobj(launch_jar, output)
+        jar_path = tools / jar.name
+        jar.replace(jar_path)
+        return jar_path
+
+
+def proguard_path(path):
+    path = str(path.resolve())
+    if any(character in path for character in ("'", "\n", "\r")):
+        raise SystemExit(f"Unsupported quote or newline in path {path!r}")
+    return f"'{path}'"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--distribution", type=Path, required=True, help="Gradle installDist desktop directory")
+    parser.add_argument("--output", type=Path, required=True, help="New directory for rewritten application JARs")
+    parser.add_argument("--jdk17", type=Path, default=os.environ.get("JAVA_HOME"), help="JDK 17 installation")
+    args = parser.parse_args()
+    if args.jdk17 is None:
+        parser.error("--jdk17 or JAVA_HOME is required")
+    java = args.jdk17 / "bin/java"
+    modules = sorted((args.jdk17 / "jmods").glob("*.jmod"))
+    if not java.is_file() or not modules:
+        parser.error("JDK must provide bin/java and jmods")
+    library = (args.distribution / "lib").resolve()
+    missing = [name for name in APPLICATION_JARS if not (library / name).is_file()]
+    if missing:
+        parser.error(f"Required application JARs missing from {library}: {', '.join(missing)}")
+
+    tool = release_jar(args.output.parent / "tools")
+    args.output.mkdir(parents=True)
+    configuration = args.output / "proguard.pro"
+    lines = []
+    for name in APPLICATION_JARS:
+        lines.append(f"-injars {proguard_path(library / name)}")
+        lines.append(f"-outjars {proguard_path(args.output / name)}")
+    for jar in sorted(library.glob("*.jar")):
+        if jar.name not in APPLICATION_JARS:
+            lines.append(f"-libraryjars {proguard_path(jar)}(!module-info.class,!META-INF/versions/**)")
+    for module in modules:
+        lines.append(f"-libraryjars {proguard_path(module)}(!**.jar;!module-info.class)")
+    lines.append(COMMON_RULES)
+    lines.append(MEMBERS_RULES)
+    configuration.write_text("\n".join(lines), encoding="utf-8")
+    log_path = args.output / "proguard.log"
+    with log_path.open("w", encoding="utf-8") as log:
+        result = subprocess.run(
+            [str(java.resolve()), "-Xmx3g", "-jar", str(tool), "@" + str(configuration.resolve())],
+            stdout=log, stderr=subprocess.STDOUT, check=False,
+        )
+    if result.returncode:
+        print("\n".join(log_path.read_text(errors="replace").splitlines()[-40:]), file=sys.stderr)
+        raise SystemExit(f"ProGuard failed ({result.returncode})")
+    if any(not (args.output / name).is_file() for name in APPLICATION_JARS):
+        raise SystemExit("ProGuard succeeded but application JARs are missing")
+    print(f"ProGuard {VERSION}: {args.output.resolve()}")
+
+
+if __name__ == "__main__":
+    main()
