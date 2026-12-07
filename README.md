@@ -35,26 +35,33 @@ You can also run `./gradlew -p source/desktop :desktop:tasks` to list other opti
 
 ## Publishing the desktop ZIP
 
-Push to `mod` to build the Linux x86-64 Classic 5 portable ZIP. The
-`geogebra-classic-5-linux-portable` Actions artifact contains the ZIP and its
-SHA-256 checksum. Pushing a new `mod-v*` tag publishes both files to GitHub Releases.
+Push to `mod` to build the Linux and Windows x86-64 Classic 5 portable ZIPs.
+Each Actions artifact contains a platform ZIP and its SHA-256 checksum. Pushing
+a new `mod-v*` tag publishes both ZIPs and checksums after the Windows launcher
+passes its startup check on a Windows runner.
 
 ```sh
 git tag mod-v5.4.938.0-1
 git push origin mod-v5.4.938.0-1
 ```
 
-The package follows the official Linux portable layout. The build compiles the
-tagged source, applies the project's conservative ProGuard rules, and groups the
-application classes and resources into release-style JARs. The checksum-pinned
-official 5.4.938.0 reference archive supplies the Bash launchers and bundled Zulu
-Java 25 runtime. The inferred JAR grouping and ProGuard rules approximate the
-official build. This package is a source rebuild.
+The build compiles the tagged source and shrinks the application JARs with
+ProGuard. It strips debug attributes and preserves class and member names.
+Ant assembles the release-style JAR layout. The checksum-pinned official
+5.4.938.0 reference packages supply the bundled Zulu Java 25 runtimes and
+the Linux Bash launcher. The Windows ZIP uses a batch launcher and the
+Windows native dependencies from Gradle.
 
-To build locally, select a Java 17 JDK and run
-`scripts/portable/build.sh /tmp/geogebra-portable.zip` from the repository root
-with Python 3.12 or newer. Extract the resulting ZIP and run
-`bash ./geogebra-portable` from its top-level directory.
+To build either ZIP on Linux, use a Java 17 JDK and Python 3.12 or newer:
+
+```sh
+scripts/portable/build.sh /tmp/geogebra-linux.zip linux
+scripts/portable/build.sh /tmp/geogebra-windows.zip windows
+```
+
+Extract the entire archive. On Linux, run `bash ./geogebra-portable` from its
+top-level directory. On Windows, double-click `GeoGebra.bat` in the extracted
+folder.
 
 ## Setup the development environment
 

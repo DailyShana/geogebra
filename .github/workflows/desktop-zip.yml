@@ -10,13 +10,17 @@ on:
 permissions:
   contents: read
 
-env:
-  ARCHIVE: GeoGebra-Classic-5-Linux-x86_64-portable.zip
-
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - platform: linux
+            archive: GeoGebra-Classic-5-Linux-x86_64-portable.zip
+          - platform: windows
+            archive: GeoGebra-Classic-5-Windows-x86_64-portable.zip
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -28,22 +32,47 @@ jobs:
           cache: gradle
       - name: Build and verify the ZIP
         shell: bash
+        env:
+          ARCHIVE: ${{ matrix.archive }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          scripts/portable/build.sh "release/$ARCHIVE"
+          scripts/portable/build.sh "release/$ARCHIVE" "$PLATFORM"
           cd release
           unzip -tq "$ARCHIVE"
           sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
       - name: Upload desktop ZIP
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: geogebra-classic-5-linux-portable
+          name: geogebra-classic-5-${{ matrix.platform }}-portable
           path: release/
           if-no-files-found: error
           compression-level: 0
 
+  test-windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: geogebra-classic-5-windows-portable
+          path: release
+      - name: Launch GeoGebra with its bundled Windows Java
+        shell: pwsh
+        run: |
+          Expand-Archive release/GeoGebra-Classic-5-Windows-x86_64-portable.zip "$env:RUNNER_TEMP/GeoGebra smoke test"
+          $launcher = Get-ChildItem "$env:RUNNER_TEMP/GeoGebra smoke test/*/GeoGebra.bat"
+          if (@($launcher).Count -ne 1) { throw 'Expected one GeoGebra.bat launcher' }
+          $output = & $launcher.FullName --v
+          $exitCode = $LASTEXITCODE
+          $output | Write-Output
+          if ($exitCode -ne 0 -or -not ($output -match 'GeoGebra [0-9.]+.*Java 25')) {
+            throw "GeoGebra did not report its version (exit $exitCode)"
+          }
+
   release:
     if: startsWith(github.ref, 'refs/tags/mod-v')
-    needs: build
+    needs: [build, test-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -51,7 +80,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: geogebra-classic-5-linux-portable
+          pattern: geogebra-classic-5-*-portable
+          merge-multiple: true
           path: release
       - name: Publish ZIP and checksum
         shell: bash
@@ -60,8 +90,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          sha256sum -c "$ARCHIVE.sha256"
-          gh release create "$RELEASE_TAG" "$ARCHIVE" "$ARCHIVE.sha256" \
+          sha256sum -c -- *.sha256
+          gh release create "$RELEASE_TAG" *.zip *.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "GeoGebra Classic 5 ($RELEASE_TAG)" \
-            --notes "Linux x86-64 portable ZIP built from $GITHUB_SHA. Extract and run bash ./geogebra-portable."
+            --notes "Linux and Windows x86-64 portable ZIPs built from $GITHUB_SHA. Extract the archive and use the included launcher."

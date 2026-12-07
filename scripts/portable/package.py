@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a GeoGebra Linux portable archive from a Gradle installDist."""
+"""Build a GeoGebra portable archive from a Gradle installDist."""
 
 import argparse
 import json
@@ -29,16 +29,11 @@ STABLE_MTIME = "1980-02-01T00:00:00Z"
 GRADLE_PACKAGING = """\
 tasks.register('packagePortable', Zip) {
     def bundle = file(providers.gradleProperty('bundle').get())
-    def runtimeName = providers.gradleProperty('runtimeName').get()
     archiveFileName = 'portable.zip'
     destinationDirectory = layout.buildDirectory
     preserveFileTimestamps = false
     reproducibleFileOrder = true
-    into(bundle.name) {
-        from(bundle) { include 'geogebra-portable', 'readme.txt' }
-        from(new File(bundle, 'geogebra')) { into 'geogebra' }
-        from(new File(bundle, runtimeName)) { into runtimeName }
-    }
+    into(bundle.name) { from(bundle) }
 }
 """
 
@@ -130,11 +125,11 @@ def distribute_app_files(modules, entries, alternate, owners, package_owners, st
     return contents
 
 
-def dependency_names(jars, application, official_order):
+def dependency_names(jars, application, official_order, platform):
     existing_names = set(official_order)
     dependencies = {}
     for jar in jars:
-        if jar in application or re.search(r"-natives-(?!linux-amd64)", jar.stem):
+        if jar in application or ("-natives-" in jar.stem and not jar.stem.endswith(f"-natives-{platform}-amd64")):
             continue
         # Retain repository dependency versions until an official-style name is known.
         plain = re.sub(r"-[0-9][^-]*(?=-natives-|$)", "", jar.stem) + ".jar"
@@ -145,7 +140,7 @@ def dependency_names(jars, application, official_order):
     return dependencies
 
 
-def write_application_jars(args, contents, dependencies, official_manifest, project):
+def write_application_jars(args, contents, dependencies, official_manifest, project, build):
     path_order = ["geogebra.jar"]
     available = set(contents) | set(dependencies)
     path_order.extend(name for name in official_manifest["Class-Path"].split()
@@ -173,7 +168,6 @@ def write_application_jars(args, contents, dependencies, official_manifest, proj
             }
         for key, value in attributes.items():
             ET.SubElement(meta, "attribute", name=key, value=value)
-    build = project.parent.parent / "application.xml"
     ET.ElementTree(ant).write(build, encoding="utf-8", xml_declaration=True)
     libs = args.gradle.parent.parent / "lib"
     classpath = os.pathsep.join(str(libs / f"ant{suffix}-{ANT_VERSION}.jar")
@@ -194,25 +188,34 @@ def load_owners(path):
 
 def package(args):
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    reference_lib = args.reference / "geogebra"
+    linux = args.platform == "linux"
+    reference_lib = args.reference / "geogebra" if linux else args.reference
     available = sorted((args.distribution / "lib").glob("*.jar"))
     modules = [module_jar(module, available) for module in APP_MODULES]
-    if args.app_lib is not None and not any((args.app_lib / jar.name).is_file() for jar in modules):
-        raise ValueError(f"No alternate application JARs match the distribution in {args.app_lib}")
+    if args.app_lib is not None:
+        missing = [jar.name for jar in modules if not (args.app_lib / jar.name).is_file()]
+        if missing:
+            raise ValueError(f"Transformed application JARs missing from {args.app_lib}: {', '.join(missing)}")
     official_manifest = manifest(reference_lib / "geogebra.jar")
     owners = reference_owners(reference_lib)
     owners.update(load_owners(args.ownership))
     package_owners = load_owners(args.package_ownership)
-    dependencies = dependency_names(available, modules, official_manifest["Class-Path"].split())
-    runtimes = list(args.reference.glob("zulu*-linux_x64"))
-    if len(runtimes) != 1:
-        raise ValueError(f"Expected one reference Zulu Linux x64 runtime, found {runtimes}")
-    runtime, = runtimes
+    dependencies = dependency_names(available, modules, official_manifest["Class-Path"].split(), args.platform)
+    if linux:
+        runtimes = list(args.reference.glob("zulu*-linux_x64"))
+        if len(runtimes) != 1:
+            raise ValueError(f"Expected one reference Zulu Linux x64 runtime, found {runtimes}")
+        runtime, = runtimes
+    else:
+        runtime = args.reference / "jre"
+        if not (runtime / "bin/java.exe").is_file():
+            raise ValueError(f"Windows runtime is missing java.exe: {runtime}")
+    os_name = "Linux" if linux else "Windows"
 
     with tempfile.TemporaryDirectory(prefix=".portable-", dir=args.output.parent) as directory:
         work = Path(directory)
-        bundle = work / ("GeoGebra-Linux-Portable-" + args.version.replace(".", "-") + "-" + args.variant)
-        project = bundle / "geogebra"
+        bundle = work / (f"GeoGebra-{os_name}-Portable-" + args.version.replace(".", "-") + "-" + args.variant)
+        project = bundle / "geogebra" if linux else bundle
         project.mkdir(parents=True)
         app_files = work / "app-files"
         app_files.mkdir()
@@ -223,22 +226,28 @@ def package(args):
             if args.app_lib is not None and (args.app_lib / original.name).is_file():
                 original = args.app_lib / original.name
             shutil.copyfile(original, project / name)
-        write_application_jars(args, contents, dependencies, official_manifest, project)
+        write_application_jars(args, contents, dependencies, official_manifest, project, work / "application.xml")
 
-        shutil.copyfile(args.reference / "geogebra-portable", bundle / "geogebra-portable")
-        shutil.copyfile(reference_lib / "geogebra", project / "geogebra")
+        if linux:
+            shutil.copyfile(args.reference / "geogebra-portable", bundle / "geogebra-portable")
+            shutil.copyfile(reference_lib / "geogebra", project / "geogebra")
+            start_command = "bash ./geogebra-portable"
+        else:
+            launcher = Path(__file__).with_name("GeoGebra.bat").read_text()
+            (bundle / "GeoGebra.bat").write_text(launcher, encoding="ascii", newline="\r\n")
+            start_command = "GeoGebra.bat"
         shutil.copytree(runtime, bundle / runtime.name, symlinks=True)
         (project / "version.txt").write_text(args.version)
         (project / "revision.txt").write_text(args.source_commit + "\n")
         transformations = (
-            "The selected locally built JARs were processed by an alternate bytecode pipeline.\n"
+            "The selected locally built JARs were processed by ProGuard with shrinking enabled and names preserved.\n"
             if args.app_lib is not None else ""
         )
         (bundle / "readme.txt").write_text(
-            f"GeoGebra Classic {args.version} Linux x86-64 source build\n"
+            f"GeoGebra Classic {args.version} {os_name} x86-64 source build\n"
             f"Source commit: {args.source_commit}\n\n"
-            "Run: bash ./geogebra-portable\n"
-            "The two Bash launchers and Azul Zulu runtime are taken from the reference bundle.\n"
+            f"Run: {start_command}\n"
+            "The Azul Zulu runtime comes from the verified reference bundle.\n"
             "Application classes and resources come from the local Gradle build.\n"
             "Third-party dependencies come from the local Gradle distribution.\n"
             + transformations
@@ -247,7 +256,7 @@ def package(args):
         (work / "build.gradle").write_text(GRADLE_PACKAGING)
         subprocess.run([
             args.gradle, "--offline", "--console=plain", "-p", work,
-            "-Pbundle=" + str(bundle), "-PruntimeName=" + runtime.name, "packagePortable",
+            "-Pbundle=" + str(bundle), "packagePortable",
         ], env={**os.environ, "JAVA_HOME": str(args.java.parent.parent)}, check=True)
         (work / "build/portable.zip").replace(args.output)
     print(args.output)
@@ -257,6 +266,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--distribution", type=Path, required=True, help="Gradle installDist directory")
     parser.add_argument("--reference", type=Path, required=True, help="Extracted official bundle")
+    parser.add_argument("--platform", choices=("linux", "windows"), default="linux")
     parser.add_argument("--version", required=True)
     parser.add_argument("--source-commit", required=True, help="Full Git commit used for installDist")
     parser.add_argument("--java", type=Path, required=True, help="Path to the Java 17 executable")

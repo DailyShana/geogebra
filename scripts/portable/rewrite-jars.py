@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an experimental ProGuard pass over the repository's desktop application JARs."""
+"""Shrink desktop application JARs and strip their debug attributes."""
 
 import argparse
 import hashlib
@@ -28,11 +28,10 @@ APPLICATION_JARS = (
     "renderer-base-0.1.jar",
     "renderer-desktop.jar",
 )
-COMMON_RULES = """\
--dontshrink
+RULES = """\
+-dontobfuscate
 -dontoptimize
 -keepdirectories
--keeppackagenames **
 -keepattributes Exceptions,Signature,*Annotation*,InnerClasses,EnclosingMethod,MethodParameters,NestHost,NestMembers,Record,PermittedSubclasses
 
 -keep public class org.geogebra.desktop.GeoGebra {
@@ -45,7 +44,11 @@ COMMON_RULES = """\
     public static void main(java.lang.String[]);
 }
 
+# Desktop scripting, reflective FreeHEP service lookup, JNI and font lookup.
 -keep class **.plugin.** { *; }
+-keep class org.freehep.** { *; }
+-keep class javagiac.** { *; }
+-keep class com.himamis.retex.** { *; }
 -keep class org.geogebra.common.jre.headless.** { *; }
 -keepclasseswithmembers class * {
     native <methods>;
@@ -54,16 +57,6 @@ COMMON_RULES = """\
 -keepclassmembers enum * {
     public static **[] values();
     public static ** valueOf(java.lang.String);
-}
-"""
-MEMBERS_RULES = """\
-# Use the same entry paths when repacking into the reference JAR layout.
--keepnames class **
-# Preserve external and package APIs. GeoGebra's internal launch helpers are
-# excluded so their transformation can be compared against the release.
--keepclassmembers class !org.geogebra.desktop.GeoGebra,** {
-    !private <fields>;
-    !private <methods>;
 }
 """
 
@@ -131,8 +124,7 @@ def main():
             lines.append(f"-libraryjars {proguard_path(jar)}(!module-info.class,!META-INF/versions/**)")
     for module in modules:
         lines.append(f"-libraryjars {proguard_path(module)}(!**.jar;!module-info.class)")
-    lines.append(COMMON_RULES)
-    lines.append(MEMBERS_RULES)
+    lines.append(RULES)
     configuration.write_text("\n".join(lines), encoding="utf-8")
     log_path = args.output / "proguard.log"
     with log_path.open("w", encoding="utf-8") as log:
@@ -145,7 +137,17 @@ def main():
         raise SystemExit(f"ProGuard failed ({result.returncode})")
     if any(not (args.output / name).is_file() for name in APPLICATION_JARS):
         raise SystemExit("ProGuard succeeded but application JARs are missing")
-    print(f"ProGuard {VERSION}: {args.output.resolve()}")
+    def classes(directory):
+        result = set()
+        for name in APPLICATION_JARS:
+            with ZipFile(directory / name) as archive:
+                result.update(entry for entry in archive.namelist() if entry.endswith(".class"))
+        return result
+
+    original, retained = classes(library), classes(args.output)
+    if not retained < original:
+        raise SystemExit("Expected fewer class files with their original names after shrinking")
+    print(f"ProGuard {VERSION}: retained {len(retained)} of {len(original)} application classes")
 
 
 if __name__ == "__main__":
