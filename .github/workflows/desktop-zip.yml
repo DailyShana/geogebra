@@ -1,0 +1,69 @@
+name: GeoGebra Classic desktop ZIP
+
+on:
+  push:
+    branches:
+      - mod
+    tags:
+      - 'mod-v*'
+
+permissions:
+  contents: read
+
+env:
+  ARCHIVE: GeoGebra-Classic-5-desktop.zip
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Build and verify the ZIP
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --console=plain -p source/desktop :desktop:distZip
+          mkdir -p release
+          cp source/desktop/desktop/build/distributions/desktop.zip "release/$ARCHIVE"
+          cd release
+          unzip -tq "$ARCHIVE"
+          sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+      - name: Upload desktop ZIP
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: geogebra-classic-5-desktop
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/mod-v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: geogebra-classic-5-desktop
+          path: release
+      - name: Publish ZIP and checksum
+        shell: bash
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum -c "$ARCHIVE.sha256"
+          gh release create "$RELEASE_TAG" "$ARCHIVE" "$ARCHIVE.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "GeoGebra Classic 5 ($RELEASE_TAG)" \
+            --notes "Desktop ZIP built from $GITHUB_SHA. Run with Java 25."

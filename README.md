@@ -33,6 +33,23 @@ To start the desktop version from command line, run
 ```
 You can also run `./gradlew -p source/desktop :desktop:tasks` to list other options.
 
+## Publishing the desktop ZIP
+
+Push to `mod` to build the Classic 5 desktop ZIP. The ZIP and its SHA-256
+checksum are available in the workflow run's `geogebra-classic-5-desktop` artifact.
+
+To publish the same files to GitHub Releases, push a new `mod-v*` tag from
+`mod`, for example:
+
+```sh
+git tag mod-v5.4.938.0-1
+git push origin mod-v5.4.938.0-1
+```
+
+Build locally with `./gradlew -p source/desktop :desktop:distZip` using Java 17.
+Extract the ZIP and run `desktop/bin/desktop` (or `desktop/bin/desktop.bat` on
+Windows) with Java 25.
+
 ## Setup the development environment
 
 * Open IntelliJ. If you don't have IntelliJ on your computer yet,
