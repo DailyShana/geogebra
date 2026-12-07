@@ -55,7 +55,12 @@ distribution=source/desktop/desktop/build/install/desktop
 version=$(sed -nE 's/^\s*String VERSION_STRING = "([0-9.]+)";$/\1/p' \
     source/shared/common/src/main/java/org/geogebra/common/GeoGebraConstants.java)
 python3 "$scripts/rewrite-jars.py" --distribution "$distribution" --jdk17 "$JAVA_HOME" --output "$work/app"
-python3 "$scripts/package.py" \
+launcher=()
+if [[ "$platform" == windows ]]; then
+    "$scripts/build-launcher.sh" "$work"
+    launcher=(--windows-launcher "$work/GeoGebra.exe")
+fi
+python3 "$scripts/package.py" "${launcher[@]}" \
     --distribution "$distribution" --app-lib "$work/app" --reference "$work/$reference" --platform "$platform" \
     --ownership "$scripts/class-ownership.json" --package-ownership "$scripts/package-ownership.json" \
     --version "$version" --source-commit "$(git rev-parse HEAD)" --variant source \

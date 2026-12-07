@@ -233,9 +233,8 @@ def package(args):
             shutil.copyfile(reference_lib / "geogebra", project / "geogebra")
             start_command = "bash ./geogebra-portable"
         else:
-            launcher = Path(__file__).with_name("GeoGebra.bat").read_text()
-            (bundle / "GeoGebra.bat").write_text(launcher, encoding="ascii", newline="\r\n")
-            start_command = "GeoGebra.bat"
+            shutil.copyfile(args.windows_launcher, bundle / "GeoGebra.exe")
+            start_command = "GeoGebra.exe"
         shutil.copytree(runtime, bundle / runtime.name, symlinks=True)
         (project / "version.txt").write_text(args.version)
         (project / "revision.txt").write_text(args.source_commit + "\n")
@@ -266,6 +265,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--distribution", type=Path, required=True, help="Gradle installDist directory")
     parser.add_argument("--reference", type=Path, required=True, help="Extracted official bundle")
+    parser.add_argument("--windows-launcher", type=Path, help="Compiled Windows launcher EXE")
     parser.add_argument("--platform", choices=("linux", "windows"), default="linux")
     parser.add_argument("--version", required=True)
     parser.add_argument("--source-commit", required=True, help="Full Git commit used for installDist")
@@ -277,6 +277,8 @@ def main():
     parser.add_argument("--ownership", type=Path, help="JSON map of original entries to output JARs")
     parser.add_argument("--package-ownership", type=Path, help="JSON map of source packages to output JARs")
     args = parser.parse_args()
+    if args.platform == "windows" and (args.windows_launcher is None or not args.windows_launcher.is_file()):
+        parser.error("Windows packaging requires a compiled --windows-launcher")
     if args.variant is None:
         args.variant = "source" if args.app_lib is None else "source-proguard"
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", args.variant):

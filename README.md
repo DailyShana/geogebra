@@ -49,7 +49,7 @@ The build compiles the tagged source and shrinks the application JARs with
 ProGuard. It strips debug attributes and preserves class and member names.
 Ant assembles the release-style JAR layout. The checksum-pinned official
 5.4.938.0 reference packages supply the bundled Zulu Java 25 runtimes and
-the Linux Bash launcher. The Windows ZIP uses a batch launcher and the
+the Linux Bash launcher. The Windows ZIP uses a native launcher with the GeoGebra icon and the
 Windows native dependencies from Gradle.
 
 To build either ZIP on Linux, use a Java 17 JDK and Python 3.12 or newer:
@@ -60,7 +60,7 @@ scripts/portable/build.sh /tmp/geogebra-windows.zip windows
 ```
 
 Extract the entire archive. On Linux, run `bash ./geogebra-portable` from its
-top-level directory. On Windows, double-click `GeoGebra.bat` in the extracted
+top-level directory. On Windows, double-click `GeoGebra.exe` in the extracted
 folder.
 
 ## Setup the development environment

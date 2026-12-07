@@ -61,13 +61,14 @@ jobs:
         shell: pwsh
         run: |
           Expand-Archive release/GeoGebra-Classic-5-Windows-x86_64-portable.zip "$env:RUNNER_TEMP/GeoGebra smoke test"
-          $launcher = Get-ChildItem "$env:RUNNER_TEMP/GeoGebra smoke test/*/GeoGebra.bat"
-          if (@($launcher).Count -ne 1) { throw 'Expected one GeoGebra.bat launcher' }
-          $output = & $launcher.FullName --v
-          $exitCode = $LASTEXITCODE
-          $output | Write-Output
-          if ($exitCode -ne 0 -or -not ($output -match 'GeoGebra [0-9.]+.*Java 25')) {
-            throw "GeoGebra did not report its version (exit $exitCode)"
+          $launcher = Get-ChildItem "$env:RUNNER_TEMP/GeoGebra smoke test/*/GeoGebra.exe"
+          if (@($launcher).Count -ne 1) { throw 'Expected one GeoGebra.exe launcher' }
+          $log = "$env:RUNNER_TEMP/geogebra-version.log"
+          $err = "$env:RUNNER_TEMP/geogebra-error.log"
+          $process = Start-Process -FilePath $launcher.FullName -ArgumentList '--v' -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
+          Get-Content $log, $err
+          if ($process.ExitCode -ne 0 -or -not (Select-String -Path $log -Pattern 'GeoGebra [0-9.]+.*Java 25')) {
+            throw "GeoGebra did not report its version (exit $($process.ExitCode))"
           }
 
   release:
