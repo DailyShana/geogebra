@@ -6,6 +6,7 @@ on:
       - mod
     tags:
       - 'mod-v*'
+      - 'dpi-preview-*'
 
 permissions:
   contents: read
@@ -176,7 +177,7 @@ jobs:
           }
 
   release:
-    if: startsWith(github.ref, 'refs/tags/mod-v')
+    if: startsWith(github.ref, 'refs/tags/mod-v') || startsWith(github.ref, 'refs/tags/dpi-preview-')
     needs: [build, test-windows, test-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -205,7 +206,13 @@ jobs:
             assets=(*.zip *.exe *.msi *.sha256)
             latest=false
           fi
-          gh release create "$RELEASE_TAG" "${assets[@]}" \
+          flags=()
+          if [[ "$RELEASE_TAG" == dpi-preview-* ]]; then
+            flags+=(--prerelease)
+            latest=false
+            notes+=" Fixes high-DPI rendering of the rename symbol button and segment endpoint picker."
+          fi
+          gh release create "$RELEASE_TAG" "${assets[@]}" "${flags[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --latest="$latest" \
             --title "GeoGebra Classic 5 ($RELEASE_TAG)" \
             --notes "$notes"
