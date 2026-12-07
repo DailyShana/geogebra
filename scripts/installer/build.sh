@@ -108,9 +108,14 @@ makensis -V3 "-DOUTPUT=$work/release/$installer" "-DAPP_DIR=$app" \
     "-DTAG=$tag" "-DVERSION=$version" "-DICON=$work/geogebra.ico" \
     "-DREMOVE_FILES=$work/remove-files.nsh" "$scripts/windows.nsi"
 (
+    cd "$work"
+    python3 "$scripts/write-msi.py" "$tag" "$version"
+    wixl -a x64 -o "release/${installer%.exe}.msi" geogebra.wxs
+)
+(
     cd "$work/release"
     shopt -s nullglob
-    for file in *.exe *.zip; do
+    for file in *.exe *.msi *.zip; do
         sha256sum "$file" > "$file.sha256"
     done
 )

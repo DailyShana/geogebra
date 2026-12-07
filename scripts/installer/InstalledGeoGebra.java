@@ -72,6 +72,7 @@ public final class InstalledGeoGebra {
             System.err.println("Could not read GeoGebra update state: " + e.getMessage());
         }
         Path jars = appFor(active);
+        Path prefs = Path.of(System.getenv("APPDATA"), "GeoGebra 5.4 mod", "prefs");
         var command = new ArrayList<>(List.of(app.resolve("jre/bin/java.exe").toString(),
                 "-Xms32m", "-Xmx1024m",
                 "--add-exports=java.base/java.lang=ALL-UNNAMED",
@@ -80,8 +81,9 @@ public final class InstalledGeoGebra {
                 "--add-exports=java.desktop/sun.java2d=ALL-UNNAMED",
                 "--enable-native-access=ALL-UNNAMED",
                 "-Dgeogebra.disableUpstreamUpdates=true",
+                "-Dgeogebra.installedPrefsDir=" + prefs,
+                "-Dgeogebra.legacyPrefsFile=" + data.resolve("geogebra.properties"),
                 "-cp", jars.resolve("geogebra.jar").toString(), "org.geogebra.desktop.GeoGebra3D",
-                "--settingsfile=" + data.resolve("geogebra.properties"),
                 "--versionCheckAllow=false"));
         command.addAll(Arrays.asList(args));
         var child = new ProcessBuilder(command).inheritIO().start();

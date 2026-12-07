@@ -3,7 +3,10 @@
 The setup EXE installs GeoGebra Classic 5 for all users in
 `%ProgramFiles%\GeoGebra 5.4 mod` by default and requires administrator access.
 `GeoGebra.exe` and the bundled runtime live directly in that directory. Setup
-registers it as an option for opening `.ggb` files. Open **GeoGebra 5.4 mod →
+offers Standard and Custom installations, English and Chinese wizard languages,
+Start Menu and desktop shortcuts, and registration for opening `.ggb` and
+`.ggt` files. Windows manages which application opens each type by default.
+Open **GeoGebra 5.4 mod →
 Update settings and rollback** from the Start menu to turn off automatic checks
 or revert the last application update. The reverted release is skipped until a
 newer release is available. To go back across an installer upgrade, use
@@ -13,6 +16,20 @@ If upgrading from the earlier per-user installation, run the new setup EXE and
 then remove **GeoGebra Classic 5 (DailyShana)** from Windows Installed apps. The
 per-user installation has a separate uninstall entry and both versions use the
 same per-user GeoGebra preferences.
+
+The installed application saves window and construction settings, object
+defaults, and tools as `prefs.xml`, `defaults.xml`, and `macros.ggt` under
+`%APPDATA%\GeoGebra 5.4 mod\prefs`. It stores individual preferences in its own
+Java Preferences node and migrates existing mod `geogebra.properties` on first
+launch. Portable ZIPs still store settings next to the launcher. Uninstalling
+removes program files and Windows registrations while retaining user settings.
+
+A native per-machine MSI is also available for managed installation. It installs
+the same application and updater. To select its optional desktop shortcut,
+install with `INSTALLLEVEL=2`, or choose features with the standard MSI
+`ADDLOCAL` property (`MainProgram,StartMenu,FileAssociations,DesktopShortcut`).
+Uninstall the existing mod installation before switching between EXE and MSI or
+replacing an older MSI. Both installers use the same settings and update channel.
 
 ## Publish updates
 
@@ -24,10 +41,10 @@ embeds the corresponding public key. Rotating the key requires users to install
 a new setup EXE manually.
 
 Push a tag such as `mod-v5.4.938.0-4` whose four-part version matches the source.
-The desktop release workflow builds the portable ZIPs and setup EXE, smoke
-tests both Windows entry points, and publishes the release. When the secret is
+The desktop release workflow builds the portable ZIPs, setup EXE, and MSI, smoke
+tests the Windows packages, and publishes the release. When the secret is
 configured, it publishes the application update ZIP and signed manifest and
-marks the release as latest. Setup EXEs built without the secret have automatic
+marks the release as latest. Installers built without the secret have automatic
 update checks disabled and their releases leave the current update feed in place.
 
 Updates use the latest release of `DailyShana/geogebra`. A release in the same
@@ -35,12 +52,12 @@ major/minor version and installer generation can update application JARs in
 the background. Increment [generation](generation) whenever an update needs a
 new bundled Java runtime, launcher, updater, or other installer-managed files.
 A newer generation or a higher major/minor version prompts the user to
-download and run setup. Cached versions and user preferences live under
+download and run setup. Cached updates and update preferences live under
 `%LOCALAPPDATA%\DailyShana\GeoGebraClassic5`.
 
 ## Build locally
 
-Use a Java 17 JDK and install NSIS, Python 3, OpenSSL, and `rsvg-convert`
+Use a Java 17 JDK and install NSIS, `wixl`, Python 3, OpenSSL, and `rsvg-convert`
 (`librsvg2-bin` on Ubuntu).
 
 ```sh
