@@ -2656,6 +2656,7 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 
 	private class IconDropdownPanelD extends JPanel
 			implements ActionListener, SetLabels, UpdateFonts, UpdateablePropertiesPanel, IComboListener {
+		private static final int ICON_SIZE = 24;
 		private final IconOptionsModel model;
 		private final PopupMenuButtonD dropdown;
 		private final JLabel label;
@@ -2669,10 +2670,11 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 			ScaledIcon[] iconArray = new ScaledIcon[imgFileNameList.size()];
 			for (int i = 0; i < iconArray.length; i++) {
 				iconArray[i] = GeoGebraIconD.createFileImageIcon(
-						imgFileNameList.get(i), app.getImageManager().getPixelRatio());
+						imgFileNameList.get(i), ICON_SIZE, app.getImageManager().getPixelRatio());
 			}
 			dropdown = new PopupMenuButtonD(
-					app, iconArray, -1, nrOfColumns, new Dimension(36, 36), SelectionTable.MODE_ICON);
+					app, iconArray, -1, nrOfColumns, new Dimension(ICON_SIZE, ICON_SIZE),
+					SelectionTable.MODE_ICON);
 			dropdown.setSelectedIndex(0);
 			dropdown.setStandardButton(true);
 			dropdown.setKeepVisible(false);

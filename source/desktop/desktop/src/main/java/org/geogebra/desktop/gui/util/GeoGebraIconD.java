@@ -104,15 +104,31 @@ public class GeoGebraIconD {
 	 * @return icon with given image
 	 */
 	public static ScaledIcon createFileImageIcon(ImageResourceD res, double scale) {
+		return createFileImageIcon(res, 32, 5, scale);
+	}
+
+	/**
+	 * @param res SVG resource
+	 * @param size logical icon size
+	 * @param scale device pixel ratio
+	 * @return icon rendered at the requested logical size
+	 */
+	public static ScaledIcon createFileImageIcon(ImageResourceD res, int size, double scale) {
+		return createFileImageIcon(res, size, 0, scale);
+	}
+
+	private static ScaledIcon createFileImageIcon(
+			ImageResourceD res, int size, int padding, double scale) {
 		URL url = GeoGebraIconD.class.getResource(res.getFilename());
 
 		try {
 			JSVGIcon icon = new JSVGIcon(url);
 			icon.setAntiAlias(true);
-			icon.setPreferredSize(new Dimension(32, 32));
+			icon.setPreferredSize(new Dimension(size, size));
 
 			BufferedImage bufferedImage =
-					newBufferedImage(icon.getIconWidth() + 5, icon.getIconHeight() + 5, scale);
+					newBufferedImage(icon.getIconWidth() + padding,
+							icon.getIconHeight() + padding, scale);
 			Graphics2D graphics = bufferedImage.createGraphics();
 			graphics.scale(scale, scale);
 			icon.paintIcon(null, graphics, 0, 0);

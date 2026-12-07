@@ -105,7 +105,7 @@ public class BorderButtonD extends AbstractBorder implements MouseListener, Mous
 
 		for (int i = 0; i < icon.length; i++) {
 			if (icon[i] != null && isVisibleIcon[i]) {
-				g.drawImage(icon[i].getImage(), xStart + offset, yMid - icon[i].getIconHeight() / 2, null);
+				icon[i].paintIcon(c, g, xStart + offset, yMid - icon[i].getIconHeight() / 2);
 
 				iconRect[i].x = xStart + offset;
 				iconRect[i].y = yMid - icon[i].getIconHeight() / 2;
