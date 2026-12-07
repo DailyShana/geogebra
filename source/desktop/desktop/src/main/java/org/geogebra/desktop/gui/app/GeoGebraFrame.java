@@ -566,7 +566,7 @@ public class GeoGebraFrame extends JFrame
 		 */
 		private void checkVersion() {
 			Log.debug("Checking version");
-			if (!app.getVersionCheckAllowed()) {
+			if (Boolean.getBoolean("geogebra.disableUpstreamUpdates") || !app.getVersionCheckAllowed()) {
 				Log.debug("Version check is not allowed");
 				return;
 			}

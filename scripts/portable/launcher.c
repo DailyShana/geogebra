@@ -15,7 +15,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     (void)show;
 
     // CreateProcessW accepts at most 32,767 UTF-16 code units including NUL.
-    static wchar_t directory[32767], java[32767], command[32767];
+    static wchar_t directory[32767], java[32767], command[32767], updater[32767];
     DWORD size = GetModuleFileNameW(NULL, directory, ARRAYSIZE(directory));
     if (size == 0 || size >= ARRAYSIZE(directory)) {
         return startup_error(L"Could not locate GeoGebra.exe.");
@@ -26,16 +26,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     }
     *separator = L'\0';
     if (swprintf(java, ARRAYSIZE(java), L"%ls\\jre\\bin\\java.exe", directory) < 0 ||
-        swprintf(command, ARRAYSIZE(command),
+        swprintf(updater, ARRAYSIZE(updater), L"%ls\\updater.jar", directory) < 0) {
+        return startup_error(L"The GeoGebra path is too long.");
+    }
+    int length;
+    if (GetFileAttributesW(updater) != INVALID_FILE_ATTRIBUTES) {
+        length = swprintf(command, ARRAYSIZE(command),
+                          L"\"%ls\" -jar \"%ls\" %ls", java, updater, arguments);
+    } else {
+        length = swprintf(command, ARRAYSIZE(command),
                  L"\"%ls\" -Xms32m -Xmx1024m"
                  L" --add-exports=java.base/java.lang=ALL-UNNAMED"
                  L" --add-exports=java.desktop/sun.awt=ALL-UNNAMED"
                  L" --add-exports=java.desktop/sun.awt.windows=ALL-UNNAMED"
                  L" --add-exports=java.desktop/sun.java2d=ALL-UNNAMED"
                  L" --enable-native-access=ALL-UNNAMED"
+                 L" -Dgeogebra.disableUpstreamUpdates=true"
                  L" -cp \"%ls\\geogebra.jar\" org.geogebra.desktop.GeoGebra3D"
                  L" \"--settingsfile=%ls\\geogebra.properties\" %ls",
-                 java, directory, directory, arguments) < 0) {
+                 java, directory, directory, arguments);
+    }
+    if (length < 0 || (size_t)length >= ARRAYSIZE(command)) {
         return startup_error(L"The GeoGebra path or launch arguments are too long.");
     }
 
@@ -66,7 +77,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
         CloseHandle(null_input);
     }
     if (!started) {
-        return startup_error(L"Could not start the bundled Java runtime. Extract the entire ZIP before opening GeoGebra.");
+        return startup_error(L"Could not start the bundled Java runtime. Reinstall GeoGebra or extract the entire ZIP.");
     }
 
     CloseHandle(process.hThread);

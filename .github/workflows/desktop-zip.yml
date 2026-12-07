@@ -1,4 +1,4 @@
-name: GeoGebra Classic desktop ZIP
+name: GeoGebra Classic desktop release
 
 on:
   push:
@@ -71,9 +71,72 @@ jobs:
             throw "GeoGebra did not report its version (exit $($process.ExitCode))"
           }
 
+  build-installer:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: zulu
+          java-version: '17.0.21.1+2'
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: geogebra-classic-5-windows-portable
+          path: portable
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build the installer and update feed
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/mod-v') && github.ref_name || '' }}
+          WINDOWS_UPDATE_SIGNING_KEY: ${{ startsWith(github.ref, 'refs/tags/mod-v') && secrets.WINDOWS_UPDATE_SIGNING_KEY || '' }}
+        run: |
+          version=$(sed -nE 's/^\s*String VERSION_STRING = "([0-9.]+)";$/\1/p' \
+            source/shared/common/src/main/java/org/geogebra/common/GeoGebraConstants.java)
+          scripts/installer/build.sh portable/GeoGebra-Classic-5-Windows-x86_64-portable.zip \
+            "${RELEASE_TAG:-mod-v$version-0}" release
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: geogebra-classic-5-windows-installer
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+
+  test-installer:
+    needs: build-installer
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: geogebra-classic-5-windows-installer
+          path: release
+      - name: Install, launch and uninstall GeoGebra
+        shell: pwsh
+        run: |
+          $setup = Start-Process release/GeoGebra-Classic-5-Windows-x86_64-Setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer exited with code $($setup.ExitCode)" }
+          $folder = "$env:LOCALAPPDATA/Programs/DailyShana/GeoGebra Classic 5"
+          $launcher = "$folder/DailyShanaGeoGebraApp/GeoGebra.exe"
+          $log = "$env:RUNNER_TEMP/geogebra-installed.log"
+          $err = "$env:RUNNER_TEMP/geogebra-installed-error.log"
+          $process = Start-Process $launcher -ArgumentList '--v' -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
+          Get-Content $log, $err
+          if ($process.ExitCode -ne 0 -or -not (Select-String -Path $log -Pattern 'GeoGebra [0-9.]+.*Java 25')) {
+            throw "Installed GeoGebra did not report its version (exit $($process.ExitCode))"
+          }
+          $uninstall = Start-Process "$folder/Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path $launcher)) {
+            throw "Uninstall failed (exit $($uninstall.ExitCode))"
+          }
+
   release:
     if: startsWith(github.ref, 'refs/tags/mod-v')
-    needs: [build, test-windows]
+    needs: [build, test-windows, test-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -81,10 +144,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          pattern: geogebra-classic-5-*-portable
+          pattern: geogebra-classic-5-*
           merge-multiple: true
           path: release
-      - name: Publish ZIP and checksum
+      - name: Publish desktop packages and update feed
         shell: bash
         working-directory: release
         env:
@@ -92,7 +155,16 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           sha256sum -c -- *.sha256
-          gh release create "$RELEASE_TAG" *.zip *.sha256 \
-            --repo "$GITHUB_REPOSITORY" --verify-tag \
+          shopt -s nullglob
+          assets=(*.zip *.exe *.sha256 geogebra-windows-update.properties{,.sig})
+          notes="Linux and Windows x86-64 portable ZIPs and a per-user Windows installer built from $GITHUB_SHA."
+          latest=true
+          if [[ ! -f geogebra-windows-update.properties ]]; then
+            notes+=" This installer has automatic update checks disabled because no release signing key was configured."
+            assets=(*.zip *.exe *.sha256)
+            latest=false
+          fi
+          gh release create "$RELEASE_TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest="$latest" \
             --title "GeoGebra Classic 5 ($RELEASE_TAG)" \
-            --notes "Linux and Windows x86-64 portable ZIPs built from $GITHUB_SHA. Extract the archive and use the included launcher."
+            --notes "$notes"
