@@ -34,7 +34,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                  L" --add-exports=java.desktop/sun.java2d=ALL-UNNAMED"
                  L" --enable-native-access=ALL-UNNAMED"
                  L" -cp \"%ls\\geogebra.jar\" org.geogebra.desktop.GeoGebra3D"
-                 L" --showSplash=false \"--settingsfile=%ls\\geogebra.properties\" %ls",
+                 L" \"--settingsfile=%ls\\geogebra.properties\" %ls",
                  java, directory, directory, arguments) < 0) {
         return startup_error(L"The GeoGebra path or launch arguments are too long.");
     }
