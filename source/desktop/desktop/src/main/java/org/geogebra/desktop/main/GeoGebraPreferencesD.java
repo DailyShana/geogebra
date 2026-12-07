@@ -18,17 +18,7 @@ package org.geogebra.desktop.main;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
-import java.util.Base64;
 import java.util.Locale;
-import java.util.Properties;
-import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
 import org.geogebra.common.GeoGebraConstants;
@@ -59,13 +49,7 @@ public class GeoGebraPreferencesD {
 
 	// Windows -> APPDATA, space in "GeoGebra 5.0"
 	// Mac / Linux -> user.home, hidden folder, no space in ".GeoGebra5.0"
-	private static final String INSTALLED_PREFS_DIR =
-			System.getProperty("geogebra.installedPrefsDir");
-	private static final String MOD_PREFERENCES_ROOT = "/DailyShana/geogebra54";
-
-	public static final String PREFS_PATH = INSTALLED_PREFS_DIR != null
-			? INSTALLED_PREFS_DIR + File.separator
-			: AppD.WINDOWS
+	public static final String PREFS_PATH = AppD.WINDOWS
 			? (System.getenv("APPDATA") + "/GeoGebra " + GeoGebraConstants.SHORT_VERSION_STRING
 					+ "/prefs/")
 			: (System.getProperty("user.home") + "/.GeoGebra" + GeoGebraConstants.SHORT_VERSION_STRING
@@ -109,7 +93,7 @@ public class GeoGebraPreferencesD {
 
 	private static String PROPERTY_FILEPATH = null; // full path, null: no
 
-	private static GeoGebraPreferencesD singleton;
+	private static GeoGebraPreferencesInstalled singleton;
 
 	// preferences node name for GeoGebra
 	private Preferences ggbPrefs;
@@ -121,9 +105,7 @@ public class GeoGebraPreferencesD {
 
 		try {
 			if (PROPERTY_FILEPATH == null) {
-				String userRoot = INSTALLED_PREFS_DIR == null
-						? GeoGebraConstants.PREFERENCES_ROOT : MOD_PREFERENCES_ROOT;
-				ggbPrefs = Preferences.userRoot().node(userRoot);
+				ggbPrefs = Preferences.userRoot().node(GeoGebraConstants.PREFERENCES_ROOT);
 			}
 		} catch (Exception e) {
 			// thrown when running unsigned JAR
@@ -131,10 +113,9 @@ public class GeoGebraPreferencesD {
 		}
 
 		try {
-			String systemRoot = INSTALLED_PREFS_DIR == null
-					? GeoGebraConstants.PREFERENCES_ROOT_GLOBAL : MOD_PREFERENCES_ROOT;
-			if (PROPERTY_FILEPATH == null && Preferences.systemRoot().nodeExists(systemRoot)) {
-				ggbPrefsSystem = Preferences.systemRoot().node(systemRoot);
+			if (PROPERTY_FILEPATH == null
+					&& Preferences.systemRoot().nodeExists(GeoGebraConstants.PREFERENCES_ROOT_GLOBAL)) {
+				ggbPrefsSystem = Preferences.systemRoot().node(GeoGebraConstants.PREFERENCES_ROOT_GLOBAL);
 			} else {
 				ggbPrefsSystem = null;
 			}
@@ -159,79 +140,8 @@ public class GeoGebraPreferencesD {
 		}
 		if (singleton == null) {
 			singleton = new GeoGebraPreferencesInstalled();
-			if (INSTALLED_PREFS_DIR != null) {
-				singleton.migratePortablePreferences();
-			}
 		}
 		return singleton;
-	}
-
-	private void migratePortablePreferences() {
-		String legacyFile = System.getProperty("geogebra.legacyPrefsFile");
-		if (legacyFile == null || !Files.isRegularFile(Path.of(legacyFile))) {
-			return;
-		}
-		Path directory = Path.of(PREFS_PATH);
-		Path marker = directory.resolve(".portable-migrated");
-		try {
-			Files.createDirectories(directory);
-			try (FileChannel channel = FileChannel.open(directory.resolve(".migration.lock"),
-					StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-					var lock = channel.lock()) {
-				if (Files.exists(marker)) {
-					return;
-				}
-				Properties legacy = new Properties();
-				try (var input = Files.newInputStream(Path.of(legacyFile))) {
-					legacy.load(input);
-				}
-				migrateFile(Path.of(WINDOWS_USERS_PREFS),
-						legacy.getProperty(GeoGebraPreferences.XML_USER_PREFERENCES), false);
-				migrateFile(Path.of(WINDOWS_OBJECTS_PREFS),
-						legacy.getProperty(GeoGebraPreferences.XML_DEFAULT_OBJECT_PREFERENCES), false);
-				migrateFile(Path.of(WINDOWS_MACROS_PREFS), legacy.getProperty(TOOLS_FILE_GGT), true);
-				legacy.remove(GeoGebraPreferences.XML_USER_PREFERENCES);
-				legacy.remove(GeoGebraPreferences.XML_DEFAULT_OBJECT_PREFERENCES);
-				legacy.remove(TOOLS_FILE_GGT);
-				legacy.remove("read_only");
-				if (ggbPrefs != null) {
-					for (String key : legacy.stringPropertyNames()) {
-						String value = legacy.getProperty(key);
-						if (key.length() <= Preferences.MAX_KEY_LENGTH
-								&& value.length() <= Preferences.MAX_VALUE_LENGTH
-								&& ggbPrefs.get(key, null) == null) {
-							ggbPrefs.put(key, value);
-						}
-					}
-					ggbPrefs.flush();
-					Files.createFile(marker);
-				}
-			}
-		} catch (IOException | IllegalArgumentException | BackingStoreException e) {
-			Log.error("Could not migrate portable GeoGebra preferences: " + e.getMessage());
-		}
-	}
-
-	private static void migrateFile(Path destination, String value, boolean base64)
-			throws IOException {
-		if (value == null || value.isEmpty() || Files.exists(destination)) {
-			return;
-		}
-		byte[] contents;
-		try {
-			contents = base64 ? Base64.getDecoder().decode(value)
-					: value.getBytes(StandardCharsets.UTF_8);
-		} catch (IllegalArgumentException e) {
-			Log.error("Could not migrate the saved GeoGebra tools");
-			return;
-		}
-		Path temp = Files.createTempFile(destination.getParent(), "legacy-prefs-", ".tmp");
-		try {
-			Files.write(temp, contents);
-			Files.move(temp, destination, StandardCopyOption.ATOMIC_MOVE);
-		} finally {
-			Files.deleteIfExists(temp);
-		}
 	}
 
 	/**

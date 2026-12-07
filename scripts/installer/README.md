@@ -13,16 +13,16 @@ newer release is available. To go back across an installer upgrade, use
 **Browse installers** and run the earlier setup EXE.
 
 If upgrading from the earlier per-user installation, run the new setup EXE and
-then remove **GeoGebra Classic 5 (DailyShana)** from Windows Installed apps. The
-per-user installation has a separate uninstall entry and both versions use the
-same per-user GeoGebra preferences.
+then remove **GeoGebra Classic 5 (DailyShana)** from Windows Installed apps using
+its separate uninstall entry.
 
-The installed application saves window and construction settings, object
-defaults, and tools as `prefs.xml`, `defaults.xml`, and `macros.ggt` under
-`%APPDATA%\GeoGebra 5.4 mod\prefs`. It stores individual preferences in its own
-Java Preferences node and migrates existing mod `geogebra.properties` on first
-launch. Portable ZIPs still store settings next to the launcher. Uninstalling
-removes program files and Windows registrations while retaining user settings.
+The installed application uses the same preferences as the official
+GeoGebra Classic 5.4 installation. Window and construction settings, object
+defaults, and tools use `prefs.xml`, `defaults.xml`, and `macros.ggt` under
+`%APPDATA%\GeoGebra 5.4\prefs`. Individual preferences use the standard
+GeoGebra Java Preferences node. Portable ZIPs still store settings next to the
+launcher. Uninstalling removes program files and Windows registrations while
+retaining user settings.
 
 A native per-machine MSI is also available for managed installation. It installs
 the same application and updater. To select its optional desktop shortcut,

@@ -144,13 +144,10 @@ jobs:
               throw "Missing file association for $extension"
             }
           }
-          $legacy = "$env:LOCALAPPDATA/DailyShana/GeoGebraClassic5"
-          New-Item -ItemType Directory -Path $legacy -Force | Out-Null
-          @(
-            'xml_user_preferences=<geogebra/>',
-            'xml_default_object_preferences=<geogebra><defaults/></geogebra>',
-            'tools_file_ggt=bWlncmF0aW9u'
-          ) | Set-Content "$legacy/geogebra.properties" -Encoding ascii
+          $prefs = "$env:APPDATA/GeoGebra 5.4/prefs"
+          New-Item -ItemType Directory -Path $prefs -Force | Out-Null
+          Set-Content "$prefs/prefs.xml" '<geogebra/>' -Encoding ascii -NoNewline
+          $legacy = "$env:LOCALAPPDATA/DailyShana/GeoGebraClassic5/geogebra.properties"
           $log = "$env:RUNNER_TEMP/geogebra-installed.log"
           $err = "$env:RUNNER_TEMP/geogebra-installed-error.log"
           $process = Start-Process $launcher -ArgumentList '--v' -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
@@ -158,11 +155,8 @@ jobs:
           if ($process.ExitCode -ne 0 -or -not (Select-String -Path $log -Pattern 'GeoGebra [0-9.]+.*Java 25')) {
             throw "Installed GeoGebra did not report its version (exit $($process.ExitCode))"
           }
-          $prefs = "$env:APPDATA/GeoGebra 5.4 mod/prefs"
-          if ((Get-Content "$prefs/prefs.xml" -Raw) -ne '<geogebra/>' -or
-              (Get-Content "$prefs/defaults.xml" -Raw) -ne '<geogebra><defaults/></geogebra>' -or
-              (Get-Content "$prefs/macros.ggt" -Raw) -ne 'migration') {
-            throw 'The installed preferences do not match the legacy settings'
+          if ((Get-Content "$prefs/prefs.xml" -Raw) -ne '<geogebra/>' -or (Test-Path $legacy)) {
+            throw 'The launcher must preserve the existing GeoGebra preference file and use installed mode'
           }
           $unrelated = "$folder/unrelated.txt"
           Set-Content $unrelated 'Preserve files added after installation'
