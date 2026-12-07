@@ -4,8 +4,8 @@
 This repository contains source code of [GeoGebra](https://www.geogebra.org)'s math apps.
 It is available on a private GitLab instance and mirrored to GitHub.
 
-Please read https://www.geogebra.org/license about GeoGebra's
-licensing.
+See [Licensing and copyright](LICENSE.md) for the terms and notices that apply
+to this repository and its distributions.
 
 ## Running the web version
 To start the web version from command line, run

@@ -23,6 +23,8 @@ APP_JARS = (
     "geogebra_algos.jar", "jlatexmath.jar",
 )
 MAIN_CLASS = "org.geogebra.desktop.GeoGebra3D"
+MOD_LICENSE_URL = "https://github.com/DailyShana/geogebra/blob/mod/LICENSE.md"
+MOD_BUILD_RESOURCE = "org/geogebra/desktop/mod-build.properties"
 ANT_VERSION = "1.10.17"
 STABLE_MTIME = "1980-02-01T00:00:00Z"
 
@@ -222,6 +224,10 @@ def package(args):
         contents = distribute_app_files(
             APP_MODULES, modules, args.app_lib, owners, package_owners,
             app_files)
+        metadata = contents["geogebra.jar"] / MOD_BUILD_RESOURCE
+        metadata.parent.mkdir(parents=True, exist_ok=True)
+        metadata.write_text(f"version={args.mod_version}\nlicenseUrl={MOD_LICENSE_URL}\n",
+                            encoding="ascii")
         for name, original in dependencies.items():
             if args.app_lib is not None and (args.app_lib / original.name).is_file():
                 original = args.app_lib / original.name
@@ -238,6 +244,7 @@ def package(args):
         shutil.copytree(runtime, bundle / runtime.name, symlinks=True)
         (project / "version.txt").write_text(args.version)
         (project / "revision.txt").write_text(args.source_commit + "\n")
+        shutil.copyfile(Path(__file__).resolve().parents[2] / "LICENSE.md", project / "LICENSE.md")
         transformations = (
             "The selected locally built JARs were processed by ProGuard with shrinking enabled and names preserved.\n"
             if args.app_lib is not None else ""
@@ -268,6 +275,7 @@ def main():
     parser.add_argument("--windows-launcher", type=Path, help="Compiled Windows launcher EXE")
     parser.add_argument("--platform", choices=("linux", "windows"), default="linux")
     parser.add_argument("--version", required=True)
+    parser.add_argument("--mod-version", help="Release tag or development version shown in About")
     parser.add_argument("--source-commit", required=True, help="Full Git commit used for installDist")
     parser.add_argument("--java", type=Path, required=True, help="Path to the Java 17 executable")
     parser.add_argument("--gradle", type=Path, required=True, help="Path to Gradle 9.9.1's bin/gradle")
@@ -287,6 +295,10 @@ def main():
         parser.error("Expected a four-part numeric GeoGebra version")
     if not re.fullmatch(r"[0-9a-f]{40}", args.source_commit):
         parser.error("Expected a full, lowercase Git SHA for --source-commit")
+    if args.mod_version is None:
+        args.mod_version = "dev-" + args.source_commit[:12]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.mod_version):
+        parser.error("Expected a mod version with letters, digits, dots, underscores or hyphens")
     for attr in ("distribution", "reference", "java", "gradle", "output", "app_lib", "ownership", "package_ownership"):
         if getattr(args, attr) is not None:
             setattr(args, attr, getattr(args, attr).resolve())

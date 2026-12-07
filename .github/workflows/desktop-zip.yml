@@ -36,8 +36,9 @@ jobs:
         env:
           ARCHIVE: ${{ matrix.archive }}
           PLATFORM: ${{ matrix.platform }}
+          MOD_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
-          scripts/portable/build.sh "release/$ARCHIVE" "$PLATFORM"
+          scripts/portable/build.sh "release/$ARCHIVE" "$PLATFORM" "$MOD_VERSION"
           cd release
           unzip -tq "$ARCHIVE"
           sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"

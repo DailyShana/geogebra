@@ -26,6 +26,7 @@ import java.awt.print.PageFormat;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Properties;
 import java.util.Scanner;
 
 import javax.swing.AbstractAction;
@@ -56,6 +57,7 @@ import org.geogebra.desktop.main.LocalizationD;
 
 public class GeoGebraMenuBar extends JMenuBar {
 	private static final long serialVersionUID = 1736020764918189176L;
+	private static final Properties MOD_BUILD_INFO = loadModBuildInfo();
 	private static String glVersion = null;
 	private static String glCard = null;
 
@@ -296,7 +298,8 @@ public class GeoGebraMenuBar extends JMenuBar {
 		JButton licenseButton = new JButton(new AbstractAction(loc.getMenu("License")) {
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				app.getGuiManager().showURLinBrowser(GeoGebraConstants.GGB_LICENSE_URL);
+				app.getGuiManager().showURLinBrowser(
+						MOD_BUILD_INFO.getProperty("licenseUrl", GeoGebraConstants.GGB_LICENSE_URL));
 			}
 		});
 
@@ -329,6 +332,23 @@ public class GeoGebraMenuBar extends JMenuBar {
 		sb.append(GeoGebraConstants.APPLICATION_NAME);
 		sb.append(" Classic ");
 		sb.append(app.getVersionString());
+		String modVersion = MOD_BUILD_INFO.getProperty("version");
+		if (modVersion != null) {
+			sb.append(" (").append(modVersion).append(")");
+		}
+	}
+
+	private static Properties loadModBuildInfo() {
+		Properties properties = new Properties();
+		try (var input = GeoGebraMenuBar.class
+				.getResourceAsStream("/org/geogebra/desktop/mod-build.properties")) {
+			if (input != null) {
+				properties.load(input);
+			}
+		} catch (IOException e) {
+			Log.debug(e);
+		}
+		return properties;
 	}
 
 	/**

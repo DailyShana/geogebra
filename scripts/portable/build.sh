@@ -54,6 +54,12 @@ test -x "$gradle"
 distribution=source/desktop/desktop/build/install/desktop
 version=$(sed -nE 's/^\s*String VERSION_STRING = "([0-9.]+)";$/\1/p' \
     source/shared/common/src/main/java/org/geogebra/common/GeoGebraConstants.java)
+source_commit=$(git rev-parse HEAD)
+mod_version=${3:-}
+if [[ -z "$mod_version" ]]; then
+    mod_version=$(git describe --tags --exact-match --match 'mod-v*' HEAD 2>/dev/null \
+        || printf 'dev-%s' "${source_commit:0:12}")
+fi
 python3 "$scripts/rewrite-jars.py" --distribution "$distribution" --jdk17 "$JAVA_HOME" --output "$work/app"
 launcher=()
 if [[ "$platform" == windows ]]; then
@@ -63,5 +69,5 @@ fi
 python3 "$scripts/package.py" "${launcher[@]}" \
     --distribution "$distribution" --app-lib "$work/app" --reference "$work/$reference" --platform "$platform" \
     --ownership "$scripts/class-ownership.json" --package-ownership "$scripts/package-ownership.json" \
-    --version "$version" --source-commit "$(git rev-parse HEAD)" --variant source \
+    --version "$version" --mod-version "$mod_version" --source-commit "$source_commit" --variant source \
     --java "$JAVA_HOME/bin/java" --gradle "$gradle" --output "$output"
