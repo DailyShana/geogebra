@@ -46,7 +46,7 @@ else:
         archive.extractall(source.parent, filter="data")
 PYCODE
 
-./gradlew --no-daemon --console=plain -p source/desktop :desktop:installDist
+./gradlew --no-daemon --console=plain -I "$scripts/release.init.gradle" -p source/desktop :desktop:installDist
 gradle_home=${GRADLE_USER_HOME:-"$HOME/.gradle"}
 gradle_version=$(sed -n 's@^distributionUrl=.*gradle-\(.*\)-bin\.zip$@\1@p' gradle/wrapper/gradle-wrapper.properties)
 gradle=$(find "$gradle_home/wrapper/dists/gradle-$gradle_version-bin" -path "*/gradle-$gradle_version/bin/gradle" -type f -print -quit)

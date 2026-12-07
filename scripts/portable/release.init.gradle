@@ -1,0 +1,7 @@
+// ProGuard keeps debug attributes when its obfuscation pass is disabled.
+// Omit them at javac so release builds preserve names without embedding debug tables.
+gradle.beforeProject {
+    tasks.withType(JavaCompile).configureEach {
+        options.debug = false
+    }
+}
