@@ -87,8 +87,8 @@ jobs:
         with:
           name: geogebra-classic-5-windows-portable
           path: portable
-      - name: Install NSIS
-        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Install NSIS and the SVG renderer
+        run: sudo apt-get update && sudo apt-get install -y nsis librsvg2-bin
       - name: Build the installer and update feed
         shell: bash
         env:
@@ -120,8 +120,9 @@ jobs:
         run: |
           $setup = Start-Process release/GeoGebra-Classic-5-Windows-x86_64-Setup.exe -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer exited with code $($setup.ExitCode)" }
-          $folder = "$env:LOCALAPPDATA/Programs/DailyShana/GeoGebra Classic 5"
-          $launcher = "$folder/DailyShanaGeoGebraApp/GeoGebra.exe"
+          $folder = "$env:ProgramFiles/GeoGebra 5.4 mod"
+          $launcher = "$folder/GeoGebra.exe"
+          if (-not (Test-Path "$folder/jre/bin/java.exe")) { throw 'Expected the bundled Java next to the launcher' }
           $log = "$env:RUNNER_TEMP/geogebra-installed.log"
           $err = "$env:RUNNER_TEMP/geogebra-installed-error.log"
           $process = Start-Process $launcher -ArgumentList '--v' -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
@@ -129,10 +130,13 @@ jobs:
           if ($process.ExitCode -ne 0 -or -not (Select-String -Path $log -Pattern 'GeoGebra [0-9.]+.*Java 25')) {
             throw "Installed GeoGebra did not report its version (exit $($process.ExitCode))"
           }
+          $unrelated = "$folder/unrelated.txt"
+          Set-Content $unrelated 'Preserve files added after installation'
           $uninstall = Start-Process "$folder/Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
           if ($uninstall.ExitCode -ne 0 -or (Test-Path $launcher)) {
             throw "Uninstall failed (exit $($uninstall.ExitCode))"
           }
+          if (-not (Test-Path $unrelated)) { throw 'Uninstall removed a file outside the package' }
 
   release:
     if: startsWith(github.ref, 'refs/tags/mod-v')

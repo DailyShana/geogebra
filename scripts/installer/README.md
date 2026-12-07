@@ -1,11 +1,18 @@
 # Windows installer and updates
 
-The setup EXE installs GeoGebra Classic 5 for the current user and registers it as
-an option for opening `.ggb` files. Open **GeoGebra Classic 5 (DailyShana) →
+The setup EXE installs GeoGebra Classic 5 for all users in
+`%ProgramFiles%\GeoGebra 5.4 mod` by default and requires administrator access.
+`GeoGebra.exe` and the bundled runtime live directly in that directory. Setup
+registers it as an option for opening `.ggb` files. Open **GeoGebra 5.4 mod →
 Update settings and rollback** from the Start menu to turn off automatic checks
 or revert the last application update. The reverted release is skipped until a
 newer release is available. To go back across an installer upgrade, use
 **Browse installers** and run the earlier setup EXE.
+
+If upgrading from the earlier per-user installation, run the new setup EXE and
+then remove **GeoGebra Classic 5 (DailyShana)** from Windows Installed apps. The
+per-user installation has a separate uninstall entry and both versions use the
+same per-user GeoGebra preferences.
 
 ## Publish updates
 
@@ -33,7 +40,8 @@ download and run setup. Cached versions and user preferences live under
 
 ## Build locally
 
-Use a Java 17 JDK and install NSIS, Python 3, and OpenSSL.
+Use a Java 17 JDK and install NSIS, Python 3, OpenSSL, and `rsvg-convert`
+(`librsvg2-bin` on Ubuntu).
 
 ```sh
 scripts/portable/build.sh release/GeoGebra-Classic-5-Windows-x86_64-portable.zip windows

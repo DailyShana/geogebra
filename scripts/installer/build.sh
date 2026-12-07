@@ -74,9 +74,39 @@ printf 'tag=%s\ninstallerGeneration=%s\npublicKey=%s\n' \
     "$tag" "$generation" "$public_key" > "$app/installer.properties"
 
 installer=GeoGebra-Classic-5-Windows-x86_64-Setup.exe
-icon="$scripts/../../source/web/web/src/main/resources/org/geogebra/web/resources/war/favicon.ico"
+logo="$scripts/../../source/shared/common/src/main/resources/org/geogebra/common/icons/svg/web/matDesignIcons/burgerMenu/geogebra_color.svg"
+python3 - "$logo" "$work" <<'PYCODE'
+from pathlib import Path
+from struct import pack
+from subprocess import check_output
+import sys
+
+logo, work = map(Path, sys.argv[1:])
+sizes = (16, 24, 32, 48, 64, 128, 256)
+directory = bytearray(pack("<HHH", 0, 1, len(sizes)))
+images = bytearray()
+for size in sizes:
+    png = check_output(["rsvg-convert", "--width", str(size), "--height", str(size), str(logo)])
+    offset = 6 + 16 * len(sizes) + len(images)
+    directory.extend(pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(png), offset))
+    images.extend(png)
+(work / "geogebra.ico").write_bytes(directory + images)
+
+# Remove only packaged files, including when a user chooses a custom install directory.
+app = work / "app"
+paths = sorted(app.rglob("*"), key=lambda path: (-len(path.parts), path.as_posix()))
+with (work / "remove-files.nsh").open("w") as uninstall:
+    for path in paths:
+        relative = path.relative_to(app)
+        if any(character in str(relative) for character in '$"\r\n'):
+            raise ValueError(f"Unsupported installer path: {relative}")
+        command = "RMDir" if path.is_dir() else "Delete"
+        windows_path = "\\".join(relative.parts)
+        print(f'{command} "$INSTDIR\\{windows_path}"', file=uninstall)
+PYCODE
 makensis -V3 "-DOUTPUT=$work/release/$installer" "-DAPP_DIR=$app" \
-    "-DTAG=$tag" "-DVERSION=$version" "-DICON=$icon" "$scripts/windows.nsi"
+    "-DTAG=$tag" "-DVERSION=$version" "-DICON=$work/geogebra.ico" \
+    "-DREMOVE_FILES=$work/remove-files.nsh" "$scripts/windows.nsi"
 (
     cd "$work/release"
     shopt -s nullglob
