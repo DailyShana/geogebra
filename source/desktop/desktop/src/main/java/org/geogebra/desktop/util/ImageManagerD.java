@@ -618,12 +618,24 @@ public class ImageManagerD extends ImageManager {
 	 * @return icon respecting pixel ratio
 	 */
 	public ScaledIcon getResponsiveScaledIcon(Image icon, int maxSize) {
+		return getResponsiveScaledIcon(icon, maxSize, false);
+	}
+
+	/**
+	 * @param icon unscaled icon
+	 * @param maxSize maximum logical size along either axis
+	 * @param upscale whether low-resolution icons should fill the available size
+	 * @return icon respecting pixel ratio and aspect ratio
+	 */
+	public ScaledIcon getResponsiveScaledIcon(Image icon, int maxSize, boolean upscale) {
+		int width = icon.getWidth(null);
+		int height = icon.getHeight(null);
 		int maxScaledSize = (int) (maxSize * getPixelRatio());
-		return new ScaledIcon(
-				ImageManagerD.getScaledImage(
-						icon,
-						Math.min(icon.getWidth(null), maxScaledSize),
-						Math.min(icon.getHeight(null), maxScaledSize)),
-				getPixelRatio());
+		double scale = (double) maxScaledSize / Math.max(width, height);
+		if (!upscale) {
+			scale = Math.min(1, scale);
+		}
+		return new ScaledIcon(getScaledImage(icon, Math.max(1, (int) Math.round(width * scale)),
+				Math.max(1, (int) Math.round(height * scale))), getPixelRatio());
 	}
 }

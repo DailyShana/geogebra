@@ -23,10 +23,8 @@ import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
-import java.awt.image.BufferedImage;
 
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
@@ -50,10 +48,8 @@ import org.geogebra.desktop.main.AppD;
 public class ToolNameIconPanelD extends JPanel {
 	private static final long serialVersionUID = 1L;
 
-	/** With of tool icon in pixels **/
-	public static final int ICON_WIDTH = 32;
-	/** Height of tool icon in pixels **/
-	public static final int ICON_HEIGHT = 32;
+	/** Preferred size of custom tool thumbnails in logical pixels. */
+	public static final int ICON_SIZE = 32;
 
 	private JTextField tfCmdName;
 	private JTextField tfToolHelp;
@@ -227,7 +223,7 @@ public class ToolNameIconPanelD extends JPanel {
 						0));
 
 		labelIcon = new JLabel();
-		labelIcon.setIcon(new ImageIcon(app.getToolIconImage(null)));
+		labelIcon.setIcon(app.getMacroIcon(null, null, ICON_SIZE));
 		add(
 				labelIcon,
 				new GridBagConstraints(
@@ -459,20 +455,9 @@ public class ToolNameIconPanelD extends JPanel {
 	 *          Konecny)
 	 */
 	public void setIconFileName(String fileName) {
-		MyImageD image = app.getExternalImage(fileName);
-		if (image != null) {
-			if (image.getWidth() != ICON_WIDTH || image.getHeight() != ICON_HEIGHT) {
-				BufferedImage bi =
-						ImageResizer.resizeImage((BufferedImage) image.getImage(), ICON_WIDTH, ICON_HEIGHT);
-				image = new MyImageD(bi);
-				app.addExternalImage(fileName, image);
-			}
-			iconFileName = Util.checkImageExtension(fileName);
-			labelIcon.setIcon(new ImageIcon(image.getImage()));
-		} else {
-			labelIcon.setIcon(new ImageIcon(app.getToolIconImage(null)));
-			iconFileName = null;
-		}
+		iconFileName = fileName == null || app.getExternalImage(fileName) == null
+				? null : Util.checkImageExtension(fileName);
+		labelIcon.setIcon(app.getMacroIcon(iconFileName, null, ICON_SIZE));
 		updateMacro();
 	}
 

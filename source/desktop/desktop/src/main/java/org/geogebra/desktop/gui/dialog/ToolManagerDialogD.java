@@ -27,7 +27,6 @@ import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
@@ -43,7 +42,6 @@ import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.util.FileExtensions;
 import org.geogebra.common.util.debug.Log;
-import org.geogebra.desktop.gui.MyImageD;
 import org.geogebra.desktop.gui.ToolNameIconPanelD;
 import org.geogebra.desktop.gui.app.GeoGebraFrame;
 import org.geogebra.desktop.main.AppD;
@@ -326,14 +324,7 @@ public class ToolManagerDialogD extends Dialog implements ToolManagerDialogListe
 				sb.append("</html>");
 				setText(sb.toString());
 
-				MyImageD img = app.getExternalImage(macro.getIconFileName());
-				if (img != null) {
-					setIcon(new ImageIcon(img.getImage()));
-					Dimension dim = getPreferredSize();
-					dim.height = img.getHeight();
-					setPreferredSize(dim);
-					setMinimumSize(dim);
-				}
+				setIcon(app.getMacroIcon(macro.getIconFileName(), null, ToolNameIconPanelD.ICON_SIZE));
 			}
 			return this;
 		}

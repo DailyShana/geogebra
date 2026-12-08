@@ -1700,6 +1700,22 @@ public class AppD extends App implements KeyEventDispatcher, AppDI {
 	}
 
 	/**
+	 * @param filename image stored with the custom tool
+	 * @param border optional border color
+	 * @param size maximum logical icon size
+	 * @return icon for a custom tool
+	 */
+	public ScaledIcon getMacroIcon(String filename, Color border, int size) {
+		MyImageD image = filename == null ? null : getExternalImage(filename);
+		if (image == null || image.getImage() == null) {
+			return imageManager.getResponsiveScaledIcon(getToolIconImage(border), size);
+		}
+		ScaledIcon icon = imageManager.getResponsiveScaledIcon(image.getImage(), size, true);
+		icon.setImage(ImageManagerD.addBorder(icon.getImage(), border, null));
+		return icon;
+	}
+
+	/**
 	 * @return an empty (blank) icon
 	 */
 	public ImageIcon getEmptyIcon() {
@@ -1806,19 +1822,7 @@ public class AppD extends App implements KeyEventDispatcher, AppDI {
 			int macroID = mode - EuclidianConstants.MACRO_MODE_ID_OFFSET;
 			try {
 				Macro macro = kernel.getMacro(macroID);
-				String iconName = macro.getIconFileName();
-				MyImageD img = getExternalImage(iconName);
-				if (img == null || img.isSVG()) {
-					// default icon
-					icon = new ScaledIcon(getToolIconImage(border), imageManager.getPixelRatio());
-				} else {
-					// use image as icon
-					int size = imageManager.getMaxScaledIconSize();
-					icon = new ScaledIcon(
-							ImageManagerD.addBorder(
-									img.getImage().getScaledInstance(size, -1, Image.SCALE_SMOOTH), border, null),
-							imageManager.getPixelRatio());
-				}
+				icon = getMacroIcon(macro.getIconFileName(), border, imageManager.getMaxIconSize());
 			} catch (Exception e) {
 				Log.debug("macro does not exist: ID = " + macroID);
 				return null;
