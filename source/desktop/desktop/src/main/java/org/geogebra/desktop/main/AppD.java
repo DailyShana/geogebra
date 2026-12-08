@@ -1681,7 +1681,7 @@ public class AppD extends App implements KeyEventDispatcher, AppDI {
 		}
 		// scale icon if necessary
 		int maxSize = imageManager.getMaxIconSize();
-		return imageManager.getResponsiveScaledIcon(icon, maxSize);
+		return imageManager.getResponsiveToolIcon(icon, maxSize, false);
 	}
 
 	/**
@@ -1690,7 +1690,7 @@ public class AppD extends App implements KeyEventDispatcher, AppDI {
 	 */
 	public Image getToolIconImage(Color border) {
 		ImageResourceD res;
-		if (imageManager.getMaxIconSize() <= 32 && imageManager.getPixelRatio() <= 1.0) {
+		if (imageManager.getToolbarIconResourceSize() == 32) {
 			res = GuiResourcesD.TOOL_MODE32;
 		} else {
 			res = GuiResourcesD.TOOL_MODE64;
@@ -1708,9 +1708,9 @@ public class AppD extends App implements KeyEventDispatcher, AppDI {
 	public ScaledIcon getMacroIcon(String filename, Color border, int size) {
 		MyImageD image = filename == null ? null : getExternalImage(filename);
 		if (image == null || image.getImage() == null) {
-			return imageManager.getResponsiveScaledIcon(getToolIconImage(border), size);
+			return imageManager.getResponsiveToolIcon(getToolIconImage(border), size, false);
 		}
-		ScaledIcon icon = imageManager.getResponsiveScaledIcon(image.getImage(), size, true);
+		ScaledIcon icon = imageManager.getResponsiveToolIcon(image.getImage(), size, true);
 		icon.setImage(ImageManagerD.addBorder(icon.getImage(), border, null));
 		return icon;
 	}

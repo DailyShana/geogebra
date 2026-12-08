@@ -416,10 +416,14 @@ public class ImageManagerD extends ImageManager {
 	 * @return path to folder with toolbar icons for current font size
 	 */
 	public String getToolbarIconPath() {
-		if (getMaxIconSize() <= 32 && pixelRatio <= 1) {
-			return "/org/geogebra/common/icons_toolbar/p32/";
-		}
-		return "/org/geogebra/common/icons_toolbar/p64/";
+		return "/org/geogebra/common/icons_toolbar/p" + getToolbarIconResourceSize() + "/";
+	}
+
+	/**
+	 * @return physical pixel size of the selected toolbar resource set
+	 */
+	public int getToolbarIconResourceSize() {
+		return getMaxIconSize() <= 32 && pixelRatio <= 1 ? 32 : 64;
 	}
 
 	/**
@@ -618,19 +622,23 @@ public class ImageManagerD extends ImageManager {
 	 * @return icon respecting pixel ratio
 	 */
 	public ScaledIcon getResponsiveScaledIcon(Image icon, int maxSize) {
-		return getResponsiveScaledIcon(icon, maxSize, false);
+		return scaleIcon(icon, (int) (maxSize * getPixelRatio()), false);
 	}
 
 	/**
 	 * @param icon unscaled icon
 	 * @param maxSize maximum logical size along either axis
 	 * @param upscale whether low-resolution icons should fill the available size
-	 * @return icon respecting pixel ratio and aspect ratio
+	 * @return icon sized for the selected toolbar resource set
 	 */
-	public ScaledIcon getResponsiveScaledIcon(Image icon, int maxSize, boolean upscale) {
+	public ScaledIcon getResponsiveToolIcon(Image icon, int maxSize, boolean upscale) {
+		int maxScaledSize = Math.min(getToolbarIconResourceSize(), (int) (maxSize * getPixelRatio()));
+		return scaleIcon(icon, maxScaledSize, upscale);
+	}
+
+	private ScaledIcon scaleIcon(Image icon, int maxScaledSize, boolean upscale) {
 		int width = icon.getWidth(null);
 		int height = icon.getHeight(null);
-		int maxScaledSize = (int) (maxSize * getPixelRatio());
 		double scale = (double) maxScaledSize / Math.max(width, height);
 		if (!upscale) {
 			scale = Math.min(1, scale);
