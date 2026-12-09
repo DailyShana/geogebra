@@ -28,6 +28,7 @@ import org.geogebra.common.kernel.CircularDefinitionException;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoInputBox;
 import org.geogebra.common.kernel.geos.GeoText;
+import org.geogebra.common.kernel.geos.LabelAppearance;
 import org.geogebra.common.main.App;
 import org.geogebra.common.util.StringUtil;
 
@@ -89,8 +90,8 @@ public class DrawDynamicCaption {
 	 * measure label
 	 */
 	public void measure() {
-		String textString = getDynamicCaption().getTextString();
-		if (getDynamicCaption().isLaTeX()) {
+		String textString = captionCopy.getTextString();
+		if (captionCopy.isLaTeX()) {
 			App app = drawCaption.getView().getApplication();
 			boolean serif = StringUtil.startsWithFormattingCommand(textString)
 					|| getDynamicCaption().isSerifFont();
@@ -142,6 +143,16 @@ public class DrawDynamicCaption {
 		if (geo instanceof GeoInputBox) {
 			captionCopy.setFontSizeMultiplier(((GeoInputBox) geo).getFontSizeMultiplier());
 		}
+		GeoElement labelGeo = drawable.getTopLevelGeo();
+		if (LabelAppearance.isEnabled(labelGeo)) {
+			captionCopy.setLaTeX(labelGeo.isLabelLaTeX() && captionCopy.isLaTeX(), false);
+			captionCopy.removeColorFunction();
+			captionCopy.setObjColor(labelGeo.getLabelColor());
+			drawCaption.setFixedFontSize(LabelAppearance.drawingFontSize(labelGeo,
+					captionCopy.isLaTeX()));
+		} else {
+			drawCaption.setFixedFontSize(0);
+		}
 		captionCopy.setEuclidianVisible(true);
 		captionCopy.setAbsoluteScreenLocActive(true);
 		drawCaption.update();
@@ -166,15 +177,15 @@ public class DrawDynamicCaption {
 			((CanvasDrawable) drawable).labelSize.y = captionHeight;
 			((CanvasDrawable) drawable).calculateBoxBounds();
 		}
-		return getDynamicCaption().isLaTeX();
+		return captionCopy.isLaTeX();
 	}
 
 	private void position() {
-		drawCaption.yLabel = drawable.getCaptionY(getDynamicCaption().isLaTeX(), captionHeight);
+		drawCaption.yLabel = drawable.getCaptionY(captionCopy.isLaTeX(), captionHeight);
 		if (drawable instanceof CanvasDrawable) {
 			drawCaption.xLabel = drawable.xLabel - captionWidth;
 		} else if (drawable instanceof DrawBoolean) {
-			int margin = getDynamicCaption().isLaTeX()
+			int margin = captionCopy.isLaTeX()
 					? DrawBoolean.LABEL_MARGIN_LATEX
 					: DrawBoolean.LABEL_MARGIN_TEXT;
 			drawCaption.xLabel = geo.labelOffsetX

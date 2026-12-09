@@ -2053,6 +2053,13 @@ public class ConsElementXMLHandler {
 	}
 
 	private boolean handleShow(Map<String, String> attrs) {
+		geo.setLabelLaTeX(!"false".equals(attrs.get("labelLaTeX")));
+		try {
+			geo.setLabelFontSize(Integer.parseInt(attrs.getOrDefault("labelFontSize", "0")));
+		} catch (NumberFormatException ex) {
+			geo.setLabelFontSize(0);
+		}
+		geo.setLabelColorOverride(GColor.parseHexColor(attrs.get("labelColor")));
 		try {
 			if (isUndefinedGeoNumber()) {
 				geo.setEuclidianVisible(false);

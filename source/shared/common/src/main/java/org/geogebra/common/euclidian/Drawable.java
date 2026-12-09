@@ -40,6 +40,7 @@ import org.geogebra.common.gui.EdgeInsets;
 import org.geogebra.common.kernel.MyPoint;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoText;
+import org.geogebra.common.kernel.geos.LabelAppearance;
 import org.geogebra.common.kernel.geos.properties.FillType;
 import org.geogebra.common.kernel.kernelND.GeoElementND;
 import org.geogebra.common.main.App;
@@ -254,27 +255,36 @@ public abstract class Drawable extends DrawableND {
 		if (labelDesc == null) {
 			return;
 		}
-		String label = labelDesc;
-
-		// stripping off helper syntax from captions
-		// assuming that non-caption labels will not contain
-		// that helper syntax anyway
-		int ind = label.indexOf("%style=");
-		if (ind > -1) {
-			label = label.substring(0, ind);
+		GeoElement labelGeo = getTopLevelGeo();
+		String label = LabelAppearance.text(labelGeo, labelDesc);
+		boolean styled = LabelAppearance.isEnabled(labelGeo);
+		boolean latex = LabelAppearance.isLaTeX(labelGeo, label);
+		GFont font = g2.getFont();
+		GColor color = g2.getColor();
+		if (styled) {
+			g2.setFont(font.deriveFont(font.getStyle(),
+					LabelAppearance.drawingFontSize(labelGeo, latex)));
+			g2.setColor(labelGeo.getLabelColor());
 		}
+		try {
+			drawLabel(g2, label, latex, styled ? labelGeo.getLabelColor() : geo.getObjectColor());
+		} finally {
+			if (styled) {
+				g2.setFont(font);
+				g2.setColor(color);
+			}
+		}
+	}
 
+	private void drawLabel(GGraphics2D g2, String label, boolean latex, GColor color) {
 		GFont oldFont = null;
 
-		// allow LaTeX caption surrounded by $ $
-		if (label.length() > 1 && (label.charAt(0) == '$') && label.endsWith("$")) {
+		if (latex) {
 			boolean serif = true; // nice "x"s
 			if (geo.isGeoText()) {
 				serif = ((GeoText) geo).isSerifFont();
 			}
-			int offsetY = view.getFontSize(); // make sure LaTeX labels
-			// don't go
-			// off bottom of screen
+			int offsetY = (int) g2.getFont().getSize();
 			App app = view.getApplication();
 			GDimension dim = app.getDrawEquation()
 					.drawEquation(
@@ -292,6 +302,8 @@ public abstract class Drawable extends DrawableND {
 							false,
 							view.getCallBack(geo, firstCall));
 			firstCall = false;
+			oldLabelDesc = label;
+			lastFontSize = g2.getFont().getSize();
 			labelRectangle.setBounds(xLabel, yLabel - offsetY, dim.getWidth(), dim.getHeight());
 			return;
 		}
@@ -322,15 +334,15 @@ public abstract class Drawable extends DrawableND {
 
 		// no index in label: draw it fast
 		double fontSize = g2.getFont().getSize();
-		if (labelDesc.equals(oldLabelDesc) && !labelHasIndex && lastFontSize == fontSize) {
-			view.drawStringWithOutline(g2, label, xLabel, yLabel, geo.getObjectColor());
+		if (label.equals(oldLabelDesc) && !labelHasIndex && lastFontSize == fontSize) {
+			view.drawStringWithOutline(g2, label, xLabel, yLabel, color);
 			labelRectangle.setLocation(xLabel, (int) Math.round(yLabel - fontSize));
 		} else { // label with index or label has changed:
 			// do the slower index drawing routine and check for indices
-			oldLabelDesc = labelDesc;
+			oldLabelDesc = label;
 
 			GPoint p = EuclidianStatic.drawIndexedString(
-					view.getApplication(), g2, label, xLabel, yLabel, isSerif(), view, geo.getObjectColor());
+					view.getApplication(), g2, label, xLabel, yLabel, isSerif(), view, color);
 			labelHasIndex = p.y > 0;
 			labelRectangle.setBounds(
 					xLabel, (int) Math.round(yLabel - fontSize), p.x, (int) Math.round(fontSize + p.y));
@@ -358,25 +370,41 @@ public abstract class Drawable extends DrawableND {
 		int screenWidth = view.getWidth();
 		int screenHeight = view.getHeight();
 		boolean roughEstimate = false;
+		GeoElement labelGeo = getTopLevelGeo();
+		String label = LabelAppearance.text(labelGeo, labelDesc);
+		boolean latex = LabelAppearance.isLaTeX(labelGeo, label);
+		if (LabelAppearance.isEnabled(labelGeo)) {
+			font = font.deriveFont(font.getStyle(),
+					LabelAppearance.drawingFontSize(labelGeo, latex));
+		}
 
-		if (!labelDesc.equals(oldLabelDesc) || lastFontSize != font.getSize()) {
-			if (isLabelLatex()) {
+		boolean dynamic = LabelAppearance.isEnabled(labelGeo) && getDynamicCaption() != null
+				&& getDynamicCaption().isEnabled();
+		if (dynamic) {
+			getDynamicCaption().update();
+			getDynamicCaption().measure();
+			widthEstimate = getDynamicCaption().getWidth();
+			heightEstimate = getDynamicCaption().getHeight();
+		} else if (!label.equals(oldLabelDesc) || lastFontSize != font.getSize()) {
+			if (latex) {
 				// for LaTeX we need proper repaint
 				drawLabel(view.getTempGraphics2D(font));
 				widthEstimate = (int) labelRectangle.getWidth();
 				heightEstimate = (int) labelRectangle.getHeight();
-				yLabel -= LATEX_Y_LABEL_OFFSET;
 			} else {
 				// if we use name = value, this may still be called pretty
 				// often.
 				// Hence use heuristic here instead of measurement
 				heightEstimate =
-						(int) (StringUtil.getPrototype().estimateHeight(labelDesc, font) * Ymultiplier);
+						(int) (StringUtil.getPrototype().estimateHeight(label, font) * Ymultiplier);
 
 				widthEstimate =
-						(int) (StringUtil.getPrototype().estimateLengthHTML(labelDesc, font) * Xmultiplier);
+						(int) (StringUtil.getPrototype().estimateLengthHTML(label, font) * Xmultiplier);
 				roughEstimate = true;
 			}
+		}
+		if (latex && !dynamic) {
+			yLabel -= LATEX_Y_LABEL_OFFSET;
 		}
 		// make sure labelRectangle fits on screen horizontally
 		if (xLabel < 3) {
@@ -419,11 +447,7 @@ public abstract class Drawable extends DrawableND {
 			yLabel = screenHeight - insets.getBottom();
 		}
 		// update label rectangle position
-		labelRectangle.setLocation(xLabel, yLabel - view.getFontSize());
-	}
-
-	private boolean isLabelLatex() {
-		return labelDesc.startsWith("$");
+		labelRectangle.setLocation(xLabel, yLabel - (int) font.getSize());
 	}
 
 	/**
@@ -533,7 +557,8 @@ public abstract class Drawable extends DrawableND {
 
 		xLabel = x;
 		yLabel = y;
-		if (isLabelLatex()) {
+		GeoElement labelGeo = getTopLevelGeo();
+		if (LabelAppearance.isLaTeX(labelGeo, LabelAppearance.text(labelGeo, labelDesc))) {
 			yLabel -= LATEX_Y_LABEL_OFFSET;
 		}
 		return true;
@@ -581,6 +606,10 @@ public abstract class Drawable extends DrawableND {
 	 * @return true if hit
 	 */
 	public boolean hitLabel(int x, int y) {
+		if (getDynamicCaption() != null && getDynamicCaption().isEnabled()
+				&& LabelAppearance.isEnabled(getTopLevelGeo())) {
+			return getDynamicCaption().hit(x, y, 0);
+		}
 		return labelRectangle.contains(x, y);
 	}
 

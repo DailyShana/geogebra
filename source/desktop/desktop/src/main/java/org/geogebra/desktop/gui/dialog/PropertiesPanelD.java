@@ -241,6 +241,8 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 
 	private TabPanel basicTab;
 	private TabPanel colorTab;
+	private TabPanel labelAppearanceTab;
+	private LabelAppearancePanel labelAppearancePanel;
 	private TabPanel styleTab;
 	private TabPanel sliderTab;
 	private TabPanel textTab;
@@ -274,6 +276,7 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 		if (!isDefaults) {
 			namePanel = new NamePanelD(app, this);
 			labelPanel = new LabelPanel();
+			labelAppearancePanel = new LabelAppearancePanel(app);
 			tooltipPanel = new ComboPanel(new TooltipModel(app), app);
 			layerPanel = new ComboPanel(new LayerModel(app), app);
 			scriptEditPanel = new ScriptEditPanel();
@@ -507,6 +510,13 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 		colorTab = new TabPanel(colorTabList);
 		tabPanelList.add(colorTab);
 
+		if (!isDefaults) {
+			ArrayList<JPanel> labelAppearancePanels = new ArrayList<>();
+			labelAppearancePanels.add(labelAppearancePanel);
+			labelAppearanceTab = new TabPanel(labelAppearancePanels);
+			tabPanelList.add(labelAppearanceTab);
+		}
+
 		// style tab
 		ArrayList<JPanel> styleTabList = new ArrayList<>();
 		styleTabList.add(slopeTriangleSizePanel);
@@ -615,6 +625,8 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 		sliderTab.setTitle(loc.getMenu("Slider"));
 
 		if (!isDefaults) {
+			labelAppearanceTab.setTitle(loc.getMenu("Label"));
+			labelAppearancePanel.setLabels();
 			positionTab.setTitle(loc.getMenu("Properties.Position"));
 			scriptTab.setTitle(loc.getMenu("Scripting"));
 			advancedTab.setTitle(loc.getMenu("Advanced"));
@@ -756,6 +768,7 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 		if (!isDefaults) {
 			namePanel.updateFonts();
 			labelPanel.updateFonts();
+			labelAppearancePanel.updateFonts();
 			tooltipPanel.updateFonts();
 			layerPanel.updateFonts();
 			animatingPanel.updateFonts();

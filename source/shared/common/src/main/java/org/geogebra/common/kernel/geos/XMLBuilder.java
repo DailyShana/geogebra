@@ -21,6 +21,7 @@ import java.util.Locale;
 import org.geogebra.common.awt.GColor;
 import org.geogebra.common.awt.GPoint2D;
 import org.geogebra.common.io.XMLStringBuilder;
+import org.geogebra.common.util.StringUtil;
 import org.geogebra.common.kernel.LinearEquationRepresentable;
 import org.geogebra.common.kernel.QuadraticEquationRepresentable;
 import org.geogebra.common.kernel.StringTemplate;
@@ -106,6 +107,15 @@ public class XMLBuilder {
 
 			if (EVs != 0) {
 				sb.attr("ev", EVs);
+			}
+			if (!geo.isLabelLaTeX()) {
+				sb.attr("labelLaTeX", false);
+			}
+			if (geo.getLabelFontSize() != LabelAppearance.DEFAULT_SIZE) {
+				sb.attr("labelFontSize", geo.getLabelFontSize());
+			}
+			if (geo.getLabelColorOverride() != null) {
+				sb.attr("labelColor", StringUtil.toHtmlColor(geo.getLabelColorOverride()));
 			}
 
 			sb.endTag();

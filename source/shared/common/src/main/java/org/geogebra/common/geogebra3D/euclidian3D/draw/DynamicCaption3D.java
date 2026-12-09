@@ -20,6 +20,7 @@ import org.geogebra.common.awt.GColor;
 import org.geogebra.common.awt.GFont;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoText;
+import org.geogebra.common.kernel.geos.LabelAppearance;
 
 public class DynamicCaption3D implements CaptionText {
 	private GFont font;
@@ -50,12 +51,14 @@ public class DynamicCaption3D implements CaptionText {
 
 	@Override
 	public boolean isLaTeX() {
-		return dynamicCaption().isLaTeX();
+		return dynamicCaption().isLaTeX()
+				&& (!LabelAppearance.isEnabled(geo) || geo.isLabelLaTeX());
 	}
 
 	@Override
 	public GColor foregroundColor() {
-		return dynamicCaption().getObjectColor();
+		return LabelAppearance.isEnabled(geo)
+				? geo.getLabelColor() : dynamicCaption().getObjectColor();
 	}
 
 	@Override
@@ -80,8 +83,10 @@ public class DynamicCaption3D implements CaptionText {
 
 	@Override
 	public void createFont(GFont original) {
-		font = original.deriveFont(
-				dynamicCaption().getFontStyle(), dynamicCaption().getFontSize(original.getSize()));
+		font = original.deriveFont(dynamicCaption().getFontStyle(),
+				LabelAppearance.isEnabled(geo)
+						? LabelAppearance.drawingFontSize(geo, isLaTeX())
+						: dynamicCaption().getFontSize(original.getSize()));
 	}
 
 	@Override

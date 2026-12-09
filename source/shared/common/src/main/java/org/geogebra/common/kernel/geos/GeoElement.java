@@ -151,6 +151,9 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 	// details
 	private String oldLabel; // see doRenameLabel
 	private String caption; // accessible via getRawCaption
+	private boolean labelLaTeX = true;
+	private int labelFontSize = LabelAppearance.DEFAULT_SIZE;
+	private GColor labelColorOverride;
 	/** true if label is wanted, but not set */
 	private boolean labelWanted = false;
 	/** tue if label is set */
@@ -936,7 +939,35 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 
 	@Override
 	public GColor getLabelColor() {
-		return getObjectColor();
+		return labelColorOverride == null ? getObjectColor() : getShowHideColor(labelColorOverride);
+	}
+
+	public boolean isLabelLaTeX() {
+		return labelLaTeX;
+	}
+
+	public void setLabelLaTeX(boolean labelLaTeX) {
+		this.labelLaTeX = labelLaTeX;
+	}
+
+	public int getLabelFontSize() {
+		return labelFontSize;
+	}
+
+	public void setLabelFontSize(int size) {
+		labelFontSize = size >= LabelAppearance.MIN_SIZE && size <= LabelAppearance.MAX_SIZE
+				? size : LabelAppearance.DEFAULT_SIZE;
+	}
+
+	public GColor getLabelColorOverride() {
+		return labelColorOverride;
+	}
+
+	/**
+	 * @param color explicit label color, or null to follow the object color
+	 */
+	public void setLabelColorOverride(GColor color) {
+		labelColorOverride = color;
 	}
 
 	@Override
@@ -1197,6 +1228,9 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 		// label style
 		labelVisible = geo.getLabelVisible();
 		setLabelMode(geo.getLabelMode());
+		labelLaTeX = geo.labelLaTeX;
+		labelFontSize = geo.labelFontSize;
+		labelColorOverride = geo.labelColorOverride;
 		tooltipMode = geo.getTooltipMode();
 
 		// style of equation, coordinates, ...

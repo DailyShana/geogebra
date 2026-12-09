@@ -20,6 +20,7 @@ import org.geogebra.common.awt.AwtFactory;
 import org.geogebra.common.awt.GAffineTransform;
 import org.geogebra.common.awt.GBufferedImage;
 import org.geogebra.common.awt.GColor;
+import org.geogebra.common.awt.GDimension;
 import org.geogebra.common.awt.GFont;
 import org.geogebra.common.awt.GGraphics2D;
 import org.geogebra.common.awt.GRectangle;
@@ -246,6 +247,14 @@ public non-sealed class DrawLabel3D extends DrawableTexture3D {
 	}
 
 	protected GRectangle getBounds(@NonNull CaptionText cpt, GGraphics2D measuringGraphics) {
+		if (cpt.isLaTeX()) {
+			hasIndex = false;
+			App app = view.getApplication();
+			GDimension size = app.getDrawEquation()
+					.measureEquation(app, cpt.textToDraw(), cpt.font(), cpt.isSerifFont());
+			return AwtFactory.getPrototype().newRectangle(0, formulaY(cpt),
+					size.getWidth(), size.getHeight());
+		}
 		GRectangle rectangle = EuclidianStatic.drawMultiLineText(
 				view.getApplication(),
 				cpt.text(),
@@ -278,11 +287,6 @@ public non-sealed class DrawLabel3D extends DrawableTexture3D {
 		if (cpt.isLaTeX()) {
 			GeoElement geo = cpt.getGeoElement();
 
-			// make sure LaTeX labels
-			// don't go off bottom of screen
-			int offsetY = 10 + view.getFontSize();
-
-			height += offsetY;
 			bimg = createBufferedImage();
 			g2d = createGraphics2D(bimg, cpt);
 
@@ -293,7 +297,7 @@ public non-sealed class DrawLabel3D extends DrawableTexture3D {
 							geo,
 							g2d,
 							0,
-							-offsetY,
+							formulaY(cpt),
 							cpt.textToDraw(),
 							cpt.font(),
 							cpt.isSerifFont(),
@@ -316,6 +320,10 @@ public non-sealed class DrawLabel3D extends DrawableTexture3D {
 		}
 
 		return bimg;
+	}
+
+	private int formulaY(CaptionText cpt) {
+		return -10 - (int) cpt.font().getSize();
 	}
 
 	private void drawPlainTextLabel(GGraphics2D g2d, @NonNull CaptionText cpt) {

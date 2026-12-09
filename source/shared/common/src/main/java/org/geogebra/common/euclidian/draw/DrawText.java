@@ -59,6 +59,7 @@ public final class DrawText extends Drawable {
 	private int oldXpos;
 	private int oldYpos;
 	private boolean needsBoundingBoxOld;
+	private int fixedFontSize;
 
 	/**
 	 * Creates new DrawText
@@ -325,7 +326,11 @@ public final class DrawText extends Drawable {
 	 * @return font size
 	 */
 	public double getFontSize() {
-		return text.getFontSize(view.getFontSize());
+		return fixedFontSize > 0 ? fixedFontSize : text.getFontSize(view.getFontSize());
+	}
+
+	void setFixedFontSize(int size) {
+		fixedFontSize = size;
 	}
 
 	/**

@@ -16,9 +16,11 @@
 
 package org.geogebra.common.geogebra3D.euclidian3D.draw;
 
+import org.geogebra.common.awt.GColor;
 import org.geogebra.common.awt.GFont;
 import org.geogebra.common.geogebra3D.euclidian3D.EuclidianView3D;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.LabelAppearance;
 
 public class StaticCaption3D extends StaticText3D {
 
@@ -28,7 +30,7 @@ public class StaticCaption3D extends StaticText3D {
 
 	@Override
 	public String text() {
-		return getGeoElement().getLabelDescription();
+		return LabelAppearance.text(getGeoElement(), getGeoElement().getLabelDescription());
 	}
 
 	@Override
@@ -42,7 +44,21 @@ public class StaticCaption3D extends StaticText3D {
 	}
 
 	@Override
+	public boolean isLaTeX() {
+		return LabelAppearance.isLaTeX(getGeoElement(), text());
+	}
+
+	@Override
+	public GColor foregroundColor() {
+		return getGeoElement().getLabelColor();
+	}
+
+	@Override
 	public void createFont(GFont original) {
-		super.updateFont(original);
+		GeoElement geo = getGeoElement();
+		updateFont(LabelAppearance.isEnabled(geo)
+				? original.deriveFont(original.getStyle(),
+						LabelAppearance.drawingFontSize(geo, isLaTeX()))
+				: original);
 	}
 }
