@@ -191,7 +191,8 @@ public class DrawAxis3D extends DrawLine3D {
 
 			boolean xr = getView3D().isXRDrawing();
 			String rendered = latex ? "$" + AxisLabelTeX.name(text) + "$" : text;
-			CaptionText caption = new AxisCaptionText(getView3D().getSettings());
+			CaptionText caption = new AxisCaptionText(getView3D().getSettings(),
+					latex && AxisLabelTeX.usesMathFont(text));
 			caption.update(rendered, getView3D().getAxisLabelFont(axisIndex), axis.getObjectColor());
 			label.update(caption, getView3D().getAxisLabelFont(axisIndex),
 					axis.getPointInD(3, minmax[1]),

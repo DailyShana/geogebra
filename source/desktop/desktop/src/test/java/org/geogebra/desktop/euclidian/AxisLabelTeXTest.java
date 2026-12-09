@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
@@ -103,6 +104,31 @@ class AxisLabelTeXTest extends BaseUnitTest {
 	}
 
 	@Test
+	void axisVariablesUseTheStandardMathTypeface() {
+		EuclidianView view = getApp().getActiveEuclidianView();
+		EuclidianSettings settings = view.getSettings();
+		settings.setShowAxes(true);
+		settings.setAxesLabelsSerif(false);
+		settings.setAxisLabel(0, "x");
+		settings.setAxisLabel(1, "$y$");
+
+		exportedFormulas(view);
+		verifyAxisTypeface("x", true);
+		verifyAxisTypeface("y", true);
+
+		settings.setAxisLabel(0, "Time");
+		exportedFormulas(view);
+		verifyAxisTypeface("\\text{Time}", false);
+	}
+
+	private void verifyAxisTypeface(String formula, boolean mathFont) {
+		verify(getApp().getDrawEquation(), atLeastOnce()).drawEquation(same(getApp()),
+				any(GeoElementND.class), any(GGraphics2D.class), anyInt(), anyInt(),
+				eq(formula), any(GFont.class), eq(mathFont), any(GColor.class),
+				nullable(GColor.class), anyBoolean(), anyBoolean(), nullable(Runnable.class));
+	}
+
+	@Test
 	void tickPreservesCurrencyAndDecimalSeparators() {
 		assertEquals("-\\text{\\$}2{,}50", AxisLabelTeX.tick("–$2,50", "$"));
 		assertEquals("π / 2", AxisLabelTeX.tick("π / 2", null));
@@ -111,9 +137,12 @@ class AxisLabelTeXTest extends BaseUnitTest {
 
 	@Test
 	void spatialAxisCaptionPassesUnwrappedTexToTheRenderer() {
-		AxisCaptionText caption = new AxisCaptionText(getApp().getSettings().getEuclidian(1));
+		EuclidianSettings settings = getApp().getSettings().getEuclidian(1);
+		settings.setAxesLabelsSerif(false);
+		AxisCaptionText caption = new AxisCaptionText(settings, AxisLabelTeX.usesMathFont("x_{12}"));
 		caption.update("$x_{12}$", getApp().getPlainFontCommon(), GColor.BLACK);
 		assertTrue(caption.isLaTeX());
+		assertTrue(caption.isSerifFont());
 		assertEquals("x_{12}", caption.textToDraw());
 	}
 }

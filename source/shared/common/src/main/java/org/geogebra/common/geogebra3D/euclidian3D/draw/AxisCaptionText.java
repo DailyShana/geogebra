@@ -27,9 +27,19 @@ public class AxisCaptionText implements CaptionText {
 	private GFont font;
 	private GColor objectColor;
 	private final EuclidianSettings settings;
+	private final boolean useMathFont;
 
 	public AxisCaptionText(EuclidianSettings settings) {
+		this(settings, false);
+	}
+
+	/**
+	 * @param settings view settings
+	 * @param useMathFont whether to use the standard LaTeX math typeface
+	 */
+	public AxisCaptionText(EuclidianSettings settings, boolean useMathFont) {
 		this.settings = settings;
+		this.useMathFont = useMathFont;
 	}
 
 	@Override
@@ -44,7 +54,7 @@ public class AxisCaptionText implements CaptionText {
 
 	@Override
 	public boolean isSerifFont() {
-		return settings.getAxesLabelsSerif();
+		return useMathFont || settings.getAxesLabelsSerif();
 	}
 
 	@Override

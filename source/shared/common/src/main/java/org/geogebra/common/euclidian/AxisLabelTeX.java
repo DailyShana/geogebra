@@ -28,6 +28,14 @@ public final class AxisLabelTeX {
 	private AxisLabelTeX() {
 	}
 
+	/**
+	 * @param label axis caption
+	 * @return whether the caption is a formula or a mathematical variable
+	 */
+	public static boolean usesMathFont(String label) {
+		return CanvasDrawable.isLatexString(label) || label.matches(AXIS_VARIABLE);
+	}
+
 	/** @return the TeX source for a custom axis caption or a mathematical variable name */
 	public static String name(String label) {
 		if (CanvasDrawable.isLatexString(label)) {

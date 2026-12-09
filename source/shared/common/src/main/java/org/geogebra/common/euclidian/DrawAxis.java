@@ -380,7 +380,8 @@ public class DrawAxis {
 	}
 
 	private boolean isAxisLabelSerif(String label) {
-		return StringUtil.startsWithFormattingCommand(label)
+		return (view.getApplication().isDesktop() && AxisLabelTeX.usesMathFont(label))
+				|| StringUtil.startsWithFormattingCommand(label)
 				|| view.getSettings() != null && view.getSettings().getAxesLabelsSerif();
 	}
 
