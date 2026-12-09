@@ -19,6 +19,8 @@ package org.geogebra.common.euclidian;
 import static org.geogebra.common.euclidian.EuclidianView.estimateNumberHeight;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.geogebra.common.awt.AwtFactory;
 import org.geogebra.common.awt.GColor;
@@ -35,11 +37,14 @@ import org.geogebra.common.kernel.StringTemplate;
 import org.geogebra.common.kernel.arithmetic.ExpressionNode;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoNumberValue;
+import org.geogebra.common.main.App;
 import org.geogebra.common.plugin.EuclidianStyleConstants;
 import org.geogebra.common.util.DoubleUtil;
 import org.geogebra.common.util.MyMath;
 import org.geogebra.common.util.StringUtil;
 import org.geogebra.editor.share.util.Unicode;
+
+import com.himamis.retex.renderer.share.TeXIcon;
 
 /**
  * Draws axes in 2D
@@ -51,6 +56,9 @@ public class DrawAxis {
 	EuclidianView view;
 
 	private GGeneralPath gp;
+	private final Map<String, TeXIcon> tickIcons = new HashMap<>();
+	private GFont tickIconFont;
+	private GColor tickIconColor;
 
 	// used for deciding if there is a number to close for "0" on the x axis
 	private Integer beforeZeroX;
@@ -77,6 +85,9 @@ public class DrawAxis {
 	protected void drawAxes(GGraphics2D g2) {
 		yLabelMaxWidthPos = 0;
 		yLabelMaxWidthNeg = 0;
+		beforeZeroX = null;
+		beforeZeroY = null;
+		zeroStr = "0";
 		// xCrossPix: yAxis crosses the xAxis at this x pixel
 		final double xCrossPix = view.getXAxisCrossingPixel();
 
@@ -288,12 +299,12 @@ public class DrawAxis {
 					if ((view.axesUnitLabels[1] != null) && !view.piAxisUnit[1]) {
 						sb.append(view.axesUnitLabels[1]);
 					}
-					double width = estimateTextWidth(sb.toString(), view.getFontAxes());
+					double width = tickWidth(sb.toString(), 1, null);
 					if (max.x < width) {
 						max.x = (int) width;
 					}
 					if (max.y == 0) {
-						max.y = (int) estimateNumberHeight(view.getFontAxes());
+						max.y = (int) tickHeight();
 					}
 				}
 			}
@@ -304,12 +315,10 @@ public class DrawAxis {
 	private void drawAxisLabelY(GGraphics2D g2, int x, GFontRenderContext frc) {
 		GFont old = g2.getFont();
 		GFont font = view.getFontLine().deriveFont(view.axesLabelsStyle[1]);
-		GTextLayout layout = AwtFactory.getPrototype().newTextLayout(view.axesLabels[1], font, frc);
-		if (CanvasDrawable.isLatexString(view.axesLabels[1])) {
-			GeoElement geo = view.getApplication().getKernel().getXAxis();
-			// GDimension dim = view.getApplication().getDrawEquation()
-			// .measureEquation(view.getApplication(), geo,
-			// view.axesLabels[0], font, false);
+		String label = view.axesLabels[1];
+		if (view.getApplication().isDesktop() || CanvasDrawable.isLatexString(label)) {
+			String formula = view.getApplication().isDesktop() ? AxisLabelTeX.name(label) : label;
+			GeoElement geo = view.getApplication().getKernel().getYAxis();
 			view.getApplication()
 					.getDrawEquation()
 					.drawEquation(
@@ -318,29 +327,18 @@ public class DrawAxis {
 							g2,
 							x - 2,
 							10,
-							view.axesLabels[1],
+							formula,
 							font,
-							StringUtil.startsWithFormattingCommand(view.axesLabels[1]),
-							GColor.BLACK,
+							isAxisLabelSerif(label),
+							view.axesColor,
 							null,
 							true,
 							false,
 							view.getCallBack(geo, firstCallY));
 
 			firstCallY = false;
-		} else if (!view.axesLabels[1].contains("_")) {
-			layout.draw(g2, x, (int) (5 + layout.getAscent()));
 		} else {
-			g2.setFont(font);
-			EuclidianStatic.drawIndexedString(
-					view.getApplication(),
-					g2,
-					view.axesLabels[1],
-					x,
-					(int) (5 + layout.getAscent()),
-					false,
-					view,
-					view.axesColor);
+			drawPlainAxisLabel(g2, label, font, frc, x, 5, false);
 		}
 		g2.setFont(old);
 	}
@@ -348,12 +346,14 @@ public class DrawAxis {
 	private void drawAxisLabelX(GGraphics2D g2, int y, GFontRenderContext frc) {
 		GFont old = g2.getFont();
 		GFont font = view.getFontLine().deriveFont(view.axesLabelsStyle[0]);
-		GTextLayout layout = AwtFactory.getPrototype().newTextLayout(view.axesLabels[0], font, frc);
-		if (CanvasDrawable.isLatexString(view.axesLabels[0])) {
+		String label = view.axesLabels[0];
+		if (view.getApplication().isDesktop() || CanvasDrawable.isLatexString(label)) {
+			String formula = view.getApplication().isDesktop() ? AxisLabelTeX.name(label) : label;
+			boolean serif = isAxisLabelSerif(label);
 			GeoElement geo = view.getApplication().getKernel().getXAxis();
 			GDimension dim = view.getApplication()
 					.getDrawEquation()
-					.measureEquation(view.getApplication(), view.axesLabels[0], font, false);
+					.measureEquation(view.getApplication(), formula, font, serif);
 
 			view.getApplication()
 					.getDrawEquation()
@@ -363,31 +363,39 @@ public class DrawAxis {
 							g2,
 							view.getWidth() - 5 - dim.getWidth(),
 							y + 4 - dim.getHeight(),
-							view.axesLabels[0],
+							formula,
 							font,
-							StringUtil.startsWithFormattingCommand(view.axesLabels[0]),
-							GColor.BLACK,
+							serif,
+							view.axesColor,
 							null,
 							true,
 							false,
 							view.getCallBack(geo, firstCallX));
 
 			firstCallX = false;
-		} else if (!view.axesLabels[0].contains("_")) {
-			layout.draw(g2, (int) (view.getWidth() - 10 - layout.getAdvance()), y);
 		} else {
-			g2.setFont(font);
-			EuclidianStatic.drawIndexedString(
-					view.getApplication(),
-					g2,
-					view.axesLabels[0],
-					view.getWidth() - 10 - layout.getAdvance(),
-					y,
-					false,
-					view,
-					view.axesColor);
+			drawPlainAxisLabel(g2, label, font, frc, view.getWidth() - 10, y, true);
 		}
 		g2.setFont(old);
+	}
+
+	private boolean isAxisLabelSerif(String label) {
+		return StringUtil.startsWithFormattingCommand(label)
+				|| view.getSettings() != null && view.getSettings().getAxesLabelsSerif();
+	}
+
+	private void drawPlainAxisLabel(GGraphics2D g2, String label, GFont font,
+			GFontRenderContext frc, int x, int y, boolean horizontal) {
+		GTextLayout layout = AwtFactory.getPrototype().newTextLayout(label, font, frc);
+		double left = horizontal ? x - layout.getAdvance() : x;
+		int baseline = horizontal ? y : (int) (y + layout.getAscent());
+		if (label.contains("_")) {
+			g2.setFont(font);
+			EuclidianStatic.drawIndexedString(view.getApplication(), g2, label,
+					left, baseline, false, view, view.axesColor);
+		} else {
+			layout.draw(g2, (int) left, baseline);
+		}
 	}
 
 	private void predrawYAxis(
@@ -502,7 +510,7 @@ public class DrawAxis {
 
 		double tickStep = axesStep / 2;
 
-		double maxHeight = estimateNumberHeight(view.getFontAxes());
+		double maxHeight = tickHeight();
 		int unitsPerLabelY = (int) MyMath.nextPrettyNumber(maxHeight / axesStep, 1);
 
 		if (pix > (view.getHeight() - EuclidianView.SCREEN_BORDER)) {
@@ -545,10 +553,7 @@ public class DrawAxis {
 
 					StringBuilder sb = formatUnitLabel(strNum, 1, minusSign, currency);
 
-					GTextLayout layout = AwtFactory.getPrototype()
-							.newTextLayout(sb.toString(), view.getFontAxes(), g2.getFontRenderContext());
-
-					double width = layout.getAdvance();
+					double width = tickWidth(sb.toString(), 1, g2);
 
 					int x = (int) (xCrossPix + xoffset - width);
 
@@ -669,9 +674,7 @@ public class DrawAxis {
 			return;
 		}
 
-		GTextLayout layout = AwtFactory.getPrototype()
-				.newTextLayout(zeroStr, view.getFontAxes(), g2.getFontRenderContext());
-		double width = layout.getAdvance();
+		double width = tickWidth(zeroStr, 0, g2);
 		double xoffset = -4 - (fontsize / 4d);
 		double yoffset = view.getYOffsetForXAxis(fontsize);
 		double yoffset2 = (fontsize / 2d) - 1;
@@ -681,7 +684,7 @@ public class DrawAxis {
 			if (view.positiveAxes[1] && !view.positiveAxes[0]
 					|| view.positiveAxes[0] && view.positiveAxes[1] && !view.showAxesNumbers[1]
 					|| !view.showAxes[1]) {
-				x = (int) (xCrossPix - (estimateTextWidth(zeroStr, view.getFontAxes()) / 2));
+				x = (int) (xCrossPix - (tickWidth(zeroStr, 0, null) / 2));
 			} else {
 				x = (int) (xCrossPix + xoffset - width); // left
 			}
@@ -723,7 +726,7 @@ public class DrawAxis {
 			y = (int) yoffset;
 		}
 
-		drawString(g2, zeroStr, x, y);
+		drawTick(g2, zeroStr, x, y, 0);
 	}
 
 	private class TickNumber {
@@ -760,7 +763,7 @@ public class DrawAxis {
 				x = x2;
 			}
 
-			drawString(g2, text, x, y);
+			drawTick(g2, text, x, y, 1);
 		}
 	}
 
@@ -806,7 +809,7 @@ public class DrawAxis {
 
 		double tickStep = axisStep / 2;
 
-		double maxHeight = estimateNumberHeight(view.getFontAxes());
+		double maxHeight = tickHeight();
 		int unitsPerLabelY = (int) MyMath.nextPrettyNumber(maxHeight / axisStep, 1);
 
 		if (pix > (view.getHeight() - EuclidianView.SCREEN_BORDER)) {
@@ -849,10 +852,7 @@ public class DrawAxis {
 							sb.append(view.axesUnitLabels[1]);
 						}
 
-						GTextLayout layout = AwtFactory.getPrototype()
-								.newTextLayout(sb.toString(), view.getFontAxes(), g2.getFontRenderContext());
-
-						double width = layout.getAdvance();
+						double width = tickWidth(sb.toString(), 1, g2);
 
 						int x = (int) (xCrossPix + xoffset - width);
 						int y;
@@ -868,7 +868,7 @@ public class DrawAxis {
 							y = (int) (pix + yoffset);
 						}
 						// draw number
-						drawString(g2, sb.toString(), x, y);
+						drawTick(g2, sb.toString(), x, y, 1);
 						// measure width, so grid line can avoid it
 						// use same (max) for all labels
 						if (sb.charAt(0) == minusSign && width > yLabelMaxWidthNeg) {
@@ -898,20 +898,52 @@ public class DrawAxis {
 		}
 	}
 
-	/**
-	 * spaceToLeft so that minus signs are more visible next to grid
-	 *
-	 * @param g2
-	 *            graphics
-	 * @param text
-	 *            text
-	 * @param x
-	 *            x-coord of text (left side)
-	 * @param y
-	 *            y-coord of text (top)
-	 */
-	void drawString(GGraphics2D g2, String text, double x, double y) {
-		view.drawStringWithOutline(g2, text, x, y, view.axesColor);
+	private void drawTick(GGraphics2D g2, String text, double x, double baseline, int axis) {
+		App app = view.getApplication();
+		if (app.isDesktop()) {
+			String formula = tickFormula(text, axis);
+			TeXIcon icon = tickIcon(formula);
+			int top = (int) Math.round(baseline) - icon.getIconHeight() + icon.getIconDepth();
+			app.getDrawEquation().drawEquation(app, null, g2, (int) Math.round(x), top,
+					formula, view.getFontAxes(), true, view.axesColor,
+					view.getBackgroundCommon(), true, false, null);
+		} else {
+			view.drawStringWithOutline(g2, text, x, baseline, view.axesColor);
+		}
+	}
+
+	private String tickFormula(String text, int axis) {
+		String unit = view.piAxisUnit[axis] ? null : view.axesUnitLabels[axis];
+		return AxisLabelTeX.tick(text, unit);
+	}
+
+	private TeXIcon tickIcon(String formula) {
+		GFont font = view.getFontAxes();
+		if (tickIconFont != font || !view.axesColor.equals(tickIconColor)
+				|| tickIcons.size() >= 256) {
+			tickIcons.clear();
+			tickIconFont = font;
+			tickIconColor = view.axesColor;
+		}
+		App app = view.getApplication();
+		DrawEquation renderer = app.getDrawEquation();
+		return tickIcons.computeIfAbsent(formula, key -> renderer.createIcon(key, tickIconColor,
+				font, renderer.getLaTeXStyle(font, true), null, null));
+	}
+
+	private double tickWidth(String text, int axis, GGraphics2D g2) {
+		if (view.getApplication().isDesktop()) {
+			return tickIcon(tickFormula(text, axis)).getIconWidth();
+		}
+		return g2 == null ? estimateTextWidth(text, view.getFontAxes())
+				: AwtFactory.getPrototype().newTextLayout(text, view.getFontAxes(),
+						g2.getFontRenderContext()).getAdvance();
+	}
+
+	double tickHeight() {
+		double height = estimateNumberHeight(view.getFontAxes());
+		return view.getApplication().isDesktop()
+				? Math.max(height, tickIcon("0").getIconHeight()) : height;
 	}
 
 	@SuppressWarnings("PMD.AvoidDeeplyNestedIfStmts")
@@ -999,12 +1031,12 @@ public class DrawAxis {
 						if (zero && view.showAxes[1] && !view.positiveAxes[1]) {
 							x = (int) (pix + 6);
 						} else {
-							double textWidth = estimateTextWidth(sb.toString(), view.getFontAxes());
+							double textWidth = tickWidth(sb.toString(), 0, null);
 							x = (int) (pix + 1 - (textWidth / 2));
 						}
 
 						if (labelno == -unitsPerLabelX) {
-							double textWidth = estimateTextWidth(sb.toString(), view.getFontAxes());
+							double textWidth = tickWidth(sb.toString(), 0, null);
 							beforeZeroX = (int) (pix + 1 + (textWidth / 2));
 						}
 
@@ -1017,7 +1049,7 @@ public class DrawAxis {
 						boolean bothNull = zero && view.axisCross[0] == 0 && view.axisCross[1] == 0;
 
 						if (!bothNull) {
-							drawString(g2, sb.toString(), x, y);
+							drawTick(g2, sb.toString(), x, y, 0);
 						} else {
 							zeroStr = sb.toString();
 						}
@@ -1112,11 +1144,11 @@ public class DrawAxis {
 					if (zero && view.showAxes[1] && !view.positiveAxes[1]) {
 						x = (int) (pix + 6);
 					} else {
-						double textWidth = estimateTextWidth(sb.toString(), view.getFontAxes());
+						double textWidth = tickWidth(sb.toString(), 0, null);
 						x = (int) (pix + 1 - (textWidth / 2));
 					}
 
-					drawString(g2, sb.toString(), x, y);
+					drawTick(g2, sb.toString(), x, y, 0);
 
 					// store position of number, so grid line can avoid
 					// it
@@ -1272,7 +1304,9 @@ public class DrawAxis {
 
 	double estimateNumberWidth(double d, GFont fontAxes2) {
 		String s = view.kernel.formatPiE(d, view.axesNumberFormat[0], StringTemplate.defaultTemplate);
-		return StringUtil.getPrototype().estimateLength(s, fontAxes2);
+		return view.getApplication().isDesktop()
+				? tickWidth(formatUnitLabel(s, 0, '-', isCurrencyUnit(0)).toString(), 0, null)
+				: estimateTextWidth(s, fontAxes2);
 	}
 
 	static double estimateTextWidth(String s, GFont fontAxes2) {

@@ -51,6 +51,7 @@ public non-sealed class DrawLabel3D extends DrawableTexture3D {
 	protected Drawable3D drawable;
 
 	protected boolean hasIndex = false;
+	private int formulaTop;
 
 	protected @Nullable CaptionText caption;
 	private CaptionProperties properties;
@@ -252,7 +253,9 @@ public non-sealed class DrawLabel3D extends DrawableTexture3D {
 			App app = view.getApplication();
 			GDimension size = app.getDrawEquation()
 					.measureEquation(app, cpt.textToDraw(), cpt.font(), cpt.isSerifFont());
-			return AwtFactory.getPrototype().newRectangle(0, formulaY(cpt),
+			formulaTop = cpt instanceof AxisCaptionText
+					? 1 - size.getHeight() : -10 - (int) cpt.font().getSize();
+			return AwtFactory.getPrototype().newRectangle(0, formulaTop,
 					size.getWidth(), size.getHeight());
 		}
 		GRectangle rectangle = EuclidianStatic.drawMultiLineText(
@@ -297,7 +300,7 @@ public non-sealed class DrawLabel3D extends DrawableTexture3D {
 							geo,
 							g2d,
 							0,
-							formulaY(cpt),
+							formulaTop,
 							cpt.textToDraw(),
 							cpt.font(),
 							cpt.isSerifFont(),
@@ -320,10 +323,6 @@ public non-sealed class DrawLabel3D extends DrawableTexture3D {
 		}
 
 		return bimg;
-	}
-
-	private int formulaY(CaptionText cpt) {
-		return -10 - (int) cpt.font().getSize();
 	}
 
 	private void drawPlainTextLabel(GGraphics2D g2d, @NonNull CaptionText cpt) {

@@ -18,6 +18,7 @@ package org.geogebra.common.geogebra3D.euclidian3D.draw;
 
 import org.geogebra.common.awt.GColor;
 import org.geogebra.common.awt.GFont;
+import org.geogebra.common.euclidian.draw.CanvasDrawable;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.main.settings.EuclidianSettings;
 
@@ -48,7 +49,7 @@ public class AxisCaptionText implements CaptionText {
 
 	@Override
 	public boolean isLaTeX() {
-		return text != null && text.length() > 1 && (text.charAt(0) == '$') && text.endsWith("$");
+		return CanvasDrawable.isLatexString(text);
 	}
 
 	@Override
@@ -70,6 +71,10 @@ public class AxisCaptionText implements CaptionText {
 
 	@Override
 	public String textToDraw() {
+		if (isLaTeX()) {
+			String trimmed = text.trim();
+			return trimmed.substring(1, trimmed.length() - 1);
+		}
 		return text;
 	}
 

@@ -3920,7 +3920,7 @@ public abstract class EuclidianView
 		// reset axes label positions
 		axesLabelsPositionsX.clear();
 
-		xLabelHeights = estimateNumberHeight(getFontAxes());
+		xLabelHeights = getDrawAxis().tickHeight();
 
 		if (showGrid) {
 			drawGrid(g);

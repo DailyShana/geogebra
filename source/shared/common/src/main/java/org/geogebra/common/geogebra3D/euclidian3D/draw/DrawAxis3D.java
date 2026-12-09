@@ -20,6 +20,7 @@ import java.util.TreeMap;
 
 import org.geogebra.common.awt.AwtFactory;
 import org.geogebra.common.awt.GGraphics2D;
+import org.geogebra.common.euclidian.AxisLabelTeX;
 import org.geogebra.common.euclidian.DrawAxis;
 import org.geogebra.common.geogebra3D.euclidian3D.EuclidianView3D;
 import org.geogebra.common.geogebra3D.euclidian3D.Hits3D;
@@ -103,6 +104,7 @@ public class DrawAxis3D extends DrawLine3D {
 		GeoAxisND axis = (GeoAxisND) getGeoElement();
 
 		int axisIndex = axis.getType();
+		boolean latex = getView3D().getApplication().isDesktop();
 
 		double distance = getView3D().getAxisNumberingDistance(axisIndex);
 		double[] minmax = getDrawMinMax();
@@ -141,6 +143,9 @@ public class DrawAxis3D extends DrawLine3D {
 				String strNum = DrawAxis.tickDescription(getView3D(), i, axisIndex);
 				if (unitLabel != null) {
 					strNum += unitLabel;
+				}
+				if (latex) {
+					strNum = "$" + AxisLabelTeX.tick(strNum, unitLabel) + "$";
 				}
 				// check if the label already exists
 				DrawAxisLabel3D tickLabel = labels.get(strNum);
@@ -184,46 +189,17 @@ public class DrawAxis3D extends DrawLine3D {
 		} else {
 			label.setAnchor(true);
 
-			if (getView3D().isXRDrawing()) {
-				updateDrawPositionLabel(labelMeasuringGraphics);
-			} else {
-				CaptionText caption = new AxisCaptionText(getView3D().getSettings());
-				caption.update(text, getView3D().getAxisLabelFont(axisIndex), axis.getObjectColor());
-				label.initCaption(caption);
-				label.update(
-						text,
-						getView3D().getAxisLabelFont(axisIndex),
-						getGeoElement().getObjectColor(),
-						((GeoAxisND) getGeoElement()).getPointInD(3, minmax[1]),
-						getGeoElement().labelOffsetX, // -4,
-						getGeoElement().labelOffsetY, // -6
-						0,
-						labelMeasuringGraphics);
-			}
+			boolean xr = getView3D().isXRDrawing();
+			String rendered = latex ? "$" + AxisLabelTeX.name(text) + "$" : text;
+			CaptionText caption = new AxisCaptionText(getView3D().getSettings());
+			caption.update(rendered, getView3D().getAxisLabelFont(axisIndex), axis.getObjectColor());
+			label.update(caption, getView3D().getAxisLabelFont(axisIndex),
+					axis.getPointInD(3, minmax[1]),
+					xr ? -numbersXOffset : getGeoElement().labelOffsetX,
+					xr ? -numbersYOffset : getGeoElement().labelOffsetY,
+					xr ? -numbersZOffset : 0, labelMeasuringGraphics);
 			label.updatePosition(getView3D().getRenderer());
 		}
-	}
-
-	/**
-	 * update position for end of axis label
-	 */
-	private void updateDrawPositionLabel(GGraphics2D measuringGraphics) {
-		GeoAxisND axis = (GeoAxisND) getGeoElement();
-		int axisIndex = axis.getType();
-
-		String text = getView3D().getAxisLabel(axisIndex);
-		if (text == null || text.length() == 0) {
-			return;
-		}
-		label.update(
-				text,
-				getView3D().getAxisLabelFont(axisIndex),
-				getGeoElement().getObjectColor(),
-				((GeoAxisND) getGeoElement()).getPointInD(3, getDrawMinMax()[1]),
-				-numbersXOffset,
-				-numbersYOffset,
-				-numbersZOffset,
-				measuringGraphics);
 	}
 
 	@Override
