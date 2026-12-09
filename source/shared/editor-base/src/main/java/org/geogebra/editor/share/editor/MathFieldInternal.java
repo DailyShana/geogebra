@@ -71,7 +71,7 @@ public class MathFieldInternal implements KeyListener, FocusListener, ClickListe
 	public static final int PADDING_LEFT_SCROLL = 20;
 
 	@Weak
-	private MathField mathField;
+	private final MathField mathField;
 
 	private final InputController inputController;
 	private final MathFieldController mathFieldController;
@@ -857,7 +857,7 @@ public class MathFieldInternal implements KeyListener, FocusListener, ClickListe
 			KeyboardInputAdapter.type(this, text);
 		} else {
 			try {
-				String normalizedText = inputController.normalizeIntegralCommand(text);
+				String normalizedText = inputController.normalizeTemplateCommand(text);
 				SequenceNode root =
 						new Parser(mathField.getCatalog()).parse(normalizedText).getRootNode();
 

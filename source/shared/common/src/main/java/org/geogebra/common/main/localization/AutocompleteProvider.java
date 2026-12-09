@@ -146,6 +146,11 @@ public class AutocompleteProvider {
 		if (englishOnly) {
 			internalCommandName = app.englishToInternal(localizedCommandName);
 		}
+		if (internalCommandName == null) {
+			// not a built-in command, e.g. a custom tool (macro names are not localized)
+			Macro macro = isCas() ? null : app.getKernel().getMacro(localizedCommandName);
+			return macro == null ? "" : macro.toString();
+		}
 		if (functionAliasSyntaxes.containsKey(internalCommandName)) {
 			return localizedCommandName + functionAliasSyntaxes.get(internalCommandName);
 		}
@@ -167,14 +172,7 @@ public class AutocompleteProvider {
 
 		if (syntaxString.endsWith(Localization.syntaxCAS)
 				|| syntaxString.endsWith(Localization.syntaxStr)) {
-			// command not found, check for macros
-			Macro macro = isCas() ? null : app.getKernel().getMacro(internalCommandName);
-			if (macro != null) {
-				return macro.toString();
-			} else {
-				// syntaxes.add(cmdInt + "[]");
-				Log.debug("Can't find syntax for: " + internalCommandName);
-			}
+			Log.debug("Can't find syntax for: " + internalCommandName);
 			return "";
 		}
 		return syntaxString;
@@ -208,7 +206,7 @@ public class AutocompleteProvider {
 	 * @return stream of suggestions
 	 */
 	public Stream<Completion> getCompletions(String curWord) {
-		String prefix = curWord.indexOf('(') > 0 ? curWord.split("\\(")[0] : curWord;
+		String prefix = getPrefix(curWord);
 		List<String> functionResults = app.getParserFunctions().getCompletions(prefix, operationFilter);
 		Stream<Completion> completions = functionResults.stream()
 				.map(function -> new Completion(
@@ -230,6 +228,28 @@ public class AutocompleteProvider {
 		}
 
 		return completions.filter(completion -> !completion.syntaxes.isEmpty());
+	}
+
+	/**
+	 * Like {@link #getCompletions(String)}, but returns only the matched function and command
+	 * names, in the same order, without looking up their syntaxes. Unlike
+	 * {@link #getCompletions(String)}, commands without syntaxes are not skipped.
+	 * @param curWord word to be completed
+	 * @return stream of matched names
+	 */
+	public @NonNull Stream<MatchedString> getMatches(@NonNull String curWord) {
+		String prefix = getPrefix(curWord);
+		Stream<MatchedString> matches =
+				app.getParserFunctions().getCompletions(prefix, operationFilter).stream()
+						.map(function -> getMatch(function, prefix));
+		List<MatchedString> commandResults =
+				getCommandDictionary().getCompletions(prefix.toLowerCase(Locale.ROOT));
+		return commandResults == null ? matches : Stream.concat(matches, commandResults.stream());
+	}
+
+	private static String getPrefix(String curWord) {
+		int bracketIndex = curWord.indexOf('(');
+		return bracketIndex > 0 ? curWord.substring(0, bracketIndex) : curWord;
 	}
 
 	private MatchedString getMatch(String function, String curWord) {

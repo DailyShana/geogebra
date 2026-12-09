@@ -39,6 +39,7 @@ import org.geogebra.common.awt.GPoint2D;
 import org.geogebra.common.awt.GRectangle;
 import org.geogebra.common.euclidian.EuclidianBoundingBoxHandler;
 import org.geogebra.common.euclidian.EuclidianView;
+import org.geogebra.common.euclidian.draw.DrawInline;
 import org.geogebra.common.euclidian.draw.DrawInlineText;
 import org.geogebra.common.euclidian.draw.DrawStickyNote;
 import org.geogebra.common.euclidian.inline.InlineTextController;
@@ -51,7 +52,6 @@ import org.geogebra.common.properties.impl.objects.NotesFontSizeProperty;
 import org.geogebra.common.properties.impl.objects.delegate.NotApplicablePropertyException;
 import org.geogebra.test.annotation.Issue;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -231,7 +231,7 @@ class StickyNoteToolTest extends BaseToolTest {
 				() -> assertEquals(automatic, note.isAutoFontSize()));
 		InOrder order = inOrder(controller);
 		order.verify(controller).onResizeEnd(1.5);
-		order.verify(controller).toForeground(anyInt(), anyInt());
+		order.verify(controller, never()).toForeground(anyInt(), anyInt());
 	}
 
 	@Test
@@ -270,6 +270,37 @@ class StickyNoteToolTest extends BaseToolTest {
 		verify(controller, times(2)).onResizeEnd(1.5);
 	}
 
+	@Test
+	@Issue("MOW-1963")
+	void resizeShouldNotPutFocusBackIntoEditor() {
+		InlineTextController controller = resizeStickyNoteWithContent(true);
+
+		verify(controller).toBackground(DrawInline.SuspensionTrigger.RESIZE);
+		verify(controller, never()).toForeground(anyInt(), anyInt());
+	}
+
+	@Test
+	@Issue("MOW-1963")
+	void resizeOfEmptyNoteShouldResumeEditing() {
+		InlineTextController controller = resizeStickyNoteWithContent(false);
+
+		verify(controller).toForeground(anyInt(), anyInt());
+	}
+
+	@Test
+	@Issue("MOW-1963")
+	void releasingHandleWithoutDraggingShouldResumeEditing() {
+		GeoStickyNote note = createStickyNote();
+		DrawStickyNote drawable = (DrawStickyNote) view.getDrawableFor(note);
+		InlineTextController controller = mock(InlineTextController.class);
+		when(controller.hasContent()).thenReturn(true);
+		drawable.setTextController(controller);
+		GPoint start = pressHandle(drawable, EuclidianBoundingBoxHandler.BOTTOM_RIGHT);
+		pointerRelease(start.x, start.y);
+
+		verify(controller).toForeground(anyInt(), anyInt());
+	}
+
 	@ParameterizedTest
 	@EnumSource(
 			value = EuclidianBoundingBoxHandler.class,
@@ -294,7 +325,6 @@ class StickyNoteToolTest extends BaseToolTest {
 			value = EuclidianBoundingBoxHandler.class,
 			names = {"LEFT", "RIGHT", "TOP", "BOTTOM"})
 	@Issue("MOW-1944")
-	@Disabled("Side-handle visibility and hit-testing belong to a separate bounding-box ticket")
 	void stickyNoteShouldNotExposeSideResizeHandles(EuclidianBoundingBoxHandler handler) {
 		GeoStickyNote note = createStickyNote();
 		DrawStickyNote drawable = (DrawStickyNote) view.getDrawableFor(note);
@@ -311,7 +341,6 @@ class StickyNoteToolTest extends BaseToolTest {
 			value = EuclidianBoundingBoxHandler.class,
 			names = {"LEFT", "RIGHT", "TOP", "BOTTOM"})
 	@Issue("MOW-1944")
-	@Disabled("Side-handle regression coverage belongs to a separate bounding-box ticket")
 	void inlineTextShouldRetainSideResizeHandles(EuclidianBoundingBoxHandler handler) {
 		GeoInlineText text = new GeoInlineText(getConstruction(), new GPoint2D(-1, 1));
 		// Separate the side hit zones from the corner hit zones.
@@ -326,15 +355,14 @@ class StickyNoteToolTest extends BaseToolTest {
 
 	@Test
 	@Issue("MOW-1944")
-	@Disabled("Rotation-handle regression coverage belongs to a separate bounding-box ticket")
-	void rotationHandleShouldRemainAvailable() {
+	void rotationHandleShouldNotBeAvailable() {
 		GeoStickyNote note = createStickyNote();
 		DrawStickyNote drawable = (DrawStickyNote) view.getDrawableFor(note);
 		drawable.update();
 		GPoint bottom = getHandlePosition(drawable.getBounds(), EuclidianBoundingBoxHandler.BOTTOM);
 
 		assertEquals(
-				EuclidianBoundingBoxHandler.ROTATION,
+				EuclidianBoundingBoxHandler.UNDEFINED,
 				drawable.getBoundingBox().getHitHandler(bottom.x, bottom.y + 32, 0));
 	}
 
@@ -369,6 +397,17 @@ class StickyNoteToolTest extends BaseToolTest {
 		GeoStickyNote note = assertInstanceOf(GeoStickyNote.class, lookup("a"));
 		note.setContent("[{\"text\":\"Sticky note\",\"size\":60}]");
 		return note;
+	}
+
+	private InlineTextController resizeStickyNoteWithContent(boolean hasContent) {
+		GeoStickyNote note = createStickyNote();
+		DrawStickyNote drawable = (DrawStickyNote) view.getDrawableFor(note);
+		InlineTextController controller = mock(InlineTextController.class);
+		when(controller.hasContent()).thenReturn(hasContent);
+		drawable.setTextController(controller);
+		GPoint start = pressHandle(drawable, EuclidianBoundingBoxHandler.BOTTOM_RIGHT);
+		dragEnd(start.x + 80, start.y + 80);
+		return controller;
 	}
 
 	private GPoint pressHandle(DrawStickyNote drawable, EuclidianBoundingBoxHandler handler) {

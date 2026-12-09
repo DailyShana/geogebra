@@ -57,8 +57,8 @@ class GeoGebraCasIntegrationTest extends BaseCASIntegrationTest {
 	 * Executes the given expression in the CAS.
 	 *
 	 * @param input
-	 *            The expression to be evaluated, in geogebra's CAS syntax.
-	 * @return The string returned by GeogebraCAS.
+	 *            The expression to be evaluated, in GeoGebra's CAS syntax.
+	 * @return The string returned by {@link org.geogebra.common.cas.GeoGebraCAS}.
 	 */
 	private String executeInCAS(String input) {
 		GeoGebraCasInterface cas = kernel.getGeoGebraCAS();
@@ -67,7 +67,7 @@ class GeoGebraCasIntegrationTest extends BaseCASIntegrationTest {
 		String result =
 				cas.evaluateGeoGebraCAS(inputVe, arbconst, StringTemplate.numericDefault, null, kernel);
 
-		if (result == null || result.length() <= 0) {
+		if (result == null || result.isEmpty()) {
 			return "";
 		}
 
@@ -184,11 +184,7 @@ class GeoGebraCasIntegrationTest extends BaseCASIntegrationTest {
 		t("testvar", "1");
 
 		// Tidy up
-		try {
-			t("Delete[testvar]", "true");
-		} catch (Throwable t) {
-			propagate(t);
-		}
+		t("Delete[testvar]", "true");
 	}
 
 	/* Simplification of Terms */
@@ -671,11 +667,7 @@ class GeoGebraCasIntegrationTest extends BaseCASIntegrationTest {
 		t("A^0", "{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}");
 
 		// Tidy up
-		try {
-			executeInCAS("Delete[A]");
-		} catch (Throwable t) {
-			propagate(t);
-		}
+		executeInCAS("Delete[A]");
 	}
 
 	@Test
@@ -773,12 +765,8 @@ class GeoGebraCasIntegrationTest extends BaseCASIntegrationTest {
 
 	@Test
 	void perpendicularVector_1() {
-		try {
-			executeInCAS("Delete[a]");
-			executeInCAS("Delete[b]");
-		} catch (Throwable t) {
-			propagate(t);
-		}
+		executeInCAS("Delete[a]");
+		executeInCAS("Delete[b]");
 		t("PerpendicularVector[(a, b)]", "(-b, a)");
 	}
 
@@ -1817,11 +1805,6 @@ class GeoGebraCasIntegrationTest extends BaseCASIntegrationTest {
 		t("Numeric(Last[Tangent[P, c]],10)", "{y = 5.558213949 * x - 0.02680674287}");
 	}
 
-	/* Variable not specified */
-	private static void propagate(Throwable t) {
-		throw new RuntimeException(t);
-	}
-
 	/* Adding Vectors */
 
 	@Test
@@ -2687,17 +2670,12 @@ class GeoGebraCasIntegrationTest extends BaseCASIntegrationTest {
 	}
 
 	@Test
-	void rawTest() {
+	void rawTest() throws Throwable {
 		for (int i = 0; i < 100; i++) {
-			String casResult = null;
-			try {
-				casResult = kernel
-						.getGeoGebraCAS()
-						.getCurrentCAS()
-						.evaluateRaw("normal(sqrt(1+x)*sqrt(1-x)-sqrt(1-x^2))");
-			} catch (Throwable throwable) {
-				Log.debug(throwable);
-			}
+			String casResult = kernel
+					.getGeoGebraCAS()
+					.getCurrentCAS()
+					.evaluateRaw("normal(sqrt(1+x)*sqrt(1-x)-sqrt(1-x^2))");
 			assertEquals("0", casResult, "Failed at " + i);
 		}
 	}

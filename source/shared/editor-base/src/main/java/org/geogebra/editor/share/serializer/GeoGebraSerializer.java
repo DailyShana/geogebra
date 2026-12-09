@@ -30,6 +30,7 @@ import org.geogebra.editor.share.tree.Node;
 import org.geogebra.editor.share.tree.SequenceNode;
 import org.geogebra.editor.share.util.IntegralHelper;
 import org.geogebra.editor.share.util.PiecewiseHelper;
+import org.geogebra.editor.share.util.SumProductHelper;
 import org.geogebra.editor.share.util.Unicode;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -85,20 +86,21 @@ public class GeoGebraSerializer extends SerializerAdapter {
 	}
 
 	private boolean isCommaNeeded(CharacterNode token) {
+		Node child = token;
 		InternalNode parent = token.getParent();
-		int index = token.getParentIndex();
 		while (parent != null) {
 			if (parent instanceof ArrayNode node) {
 				char openKey = node.getOpenDelimiter().getCharacter();
 				return openKey == '(' || openKey == '{';
 			}
 			if (parent instanceof FunctionNode node) {
-				return (node.getName() == Tag.APPLY || node.getName() == Tag.APPLY_SQUARE) && index == 1;
+				return (node.getName() == Tag.APPLY || node.getName() == Tag.APPLY_SQUARE)
+						&& child.getParentIndex() == 1;
 			}
 			if (parent instanceof SequenceNode node && node.isKeepCommas()) {
 				return true;
 			}
-			index = parent.getParentIndex();
+			child = parent;
 			parent = parent.getParent();
 		}
 		return false;
@@ -112,10 +114,12 @@ public class GeoGebraSerializer extends SerializerAdapter {
 	 * instead of the unicode symbol for the minutes or seconds.
 	 */
 	private boolean shouldAppendDerivative(CharacterNode characterNode) {
+		if (!"\u2032\u2033".contains(characterNode.getUnicodeString())) {
+			return false;
+		}
 		InternalNode parent = characterNode.getParent();
 		int indexOfPreviousCharacter = parent.indexOf(characterNode) - 1;
-		if (!"\u2032\u2033".contains(characterNode.getUnicodeString())
-				|| indexOfPreviousCharacter < 0
+		if (indexOfPreviousCharacter < 0
 				|| !(parent.getChild(indexOfPreviousCharacter) instanceof CharacterNode)) {
 			return false;
 		}
@@ -234,6 +238,18 @@ public class GeoGebraSerializer extends SerializerAdapter {
 						&& (lowerLimit.length() != 0 || upperLimit.length() != 0)) {
 					stringBuilder.append(',').append(lowerLimit).append(',').append(upperLimit);
 				}
+				stringBuilder.append(')');
+				break;
+			case SUM, PRODUCT:
+				// "variable = start value" provides two arguments
+				StringBuilder startValue = new StringBuilder();
+				serialize(functionNode.getChild(SumProductHelper.START_VALUE), startValue);
+				String variableAndStartValue = startValue.toString().replaceFirst("=|$", ",");
+				maybeInsertTimes(functionNode, stringBuilder);
+				stringBuilder.append(functionNode.getName() == Tag.SUM ? "Sum(" : "Product(");
+				serialize(functionNode.getChild(SumProductHelper.EXPRESSION), stringBuilder);
+				stringBuilder.append(',').append(variableAndStartValue).append(',');
+				serialize(functionNode.getChild(SumProductHelper.END_VALUE), stringBuilder);
 				stringBuilder.append(')');
 				break;
 			case PIECEWISE:

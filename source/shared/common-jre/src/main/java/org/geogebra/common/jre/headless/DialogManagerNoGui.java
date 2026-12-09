@@ -47,7 +47,7 @@ import org.geogebra.common.util.AsyncOperation;
  */
 public class DialogManagerNoGui extends DialogManager implements ErrorHandler {
 
-	private String[] inputs;
+	private final String[] inputs;
 	private int position = 0;
 
 	/**
@@ -57,7 +57,7 @@ public class DialogManagerNoGui extends DialogManager implements ErrorHandler {
 	 *            prefilled inputs
 	 */
 	public DialogManagerNoGui(App app, String[] inputs) {
-		this.app = app;
+		super(app);
 		this.inputs = inputs;
 	}
 
