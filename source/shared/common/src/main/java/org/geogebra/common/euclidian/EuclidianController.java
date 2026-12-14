@@ -66,6 +66,7 @@ import org.geogebra.common.euclidian.draw.dropdown.DrawDropDownList;
 import org.geogebra.common.euclidian.event.AbstractEvent;
 import org.geogebra.common.euclidian.event.PointerEventType;
 import org.geogebra.common.euclidian.measurement.MeasurementController;
+import org.geogebra.common.euclidian.modes.MacroPreview;
 import org.geogebra.common.euclidian.modes.ModeDeleteLocus;
 import org.geogebra.common.euclidian.modes.ModeMacro;
 import org.geogebra.common.euclidian.modes.ModeShape;
@@ -5518,7 +5519,8 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 		if (previewDrawable != null) {
 			view.updatePreviewableForProcessMode();
-			if (mouseLoc != null) {
+			if (mouseLoc != null && (!(previewDrawable instanceof MacroPreview macroPreview)
+					|| macroPreview.isWaitingForPoint())) {
 				xRW = view.toRealWorldCoordX(mouseLoc.x);
 				yRW = view.toRealWorldCoordY(mouseLoc.y);
 
@@ -11033,6 +11035,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 				if (mode1 >= EuclidianConstants.MACRO_MODE_ID_OFFSET) {
 					// get ID of macro
 					getMacroMode().setMode(mode1);
+					previewDrawable = getMacroMode().createPreview();
 					this.mode = EuclidianConstants.MODE_MACRO;
 				}
 				break;

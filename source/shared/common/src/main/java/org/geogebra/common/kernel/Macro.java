@@ -17,8 +17,11 @@
 package org.geogebra.common.kernel;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -33,6 +36,7 @@ import org.geogebra.common.kernel.geos.GeoVector;
 import org.geogebra.common.kernel.geos.TestGeo;
 import org.geogebra.common.kernel.kernelND.GeoPointND;
 import org.geogebra.common.main.MyError;
+import org.geogebra.common.util.StringUtil;
 import org.geogebra.common.util.debug.Log;
 
 /**
@@ -496,8 +500,11 @@ public class Macro {
 	 *            XML content
 	 */
 	private Construction createMacroConstruction(String macroConstructionXML) throws MacroException {
-		// build macro construction
-		MacroKernel mk = kernel.newMacroKernel();
+		return createMacroConstruction(kernel.newMacroKernel(), macroConstructionXML);
+	}
+
+	private Construction createMacroConstruction(MacroKernel mk, String macroConstructionXML)
+			throws MacroException {
 		mk.setContinuous(false);
 
 		// during initing we turn global variable lookup off, so we can be sure
@@ -517,6 +524,50 @@ public class Macro {
 		}
 
 		return mk.getConstruction();
+	}
+
+	/**
+	 * @return an unregistered copy for evaluating a tool without changing its live inputs
+	 * @throws MacroException if the construction cannot be copied
+	 */
+	public Macro copyForPreview() throws MacroException {
+		return copyForPreview(new HashMap<>(), new HashSet<>());
+	}
+
+	private Macro copyForPreview(Map<String, Macro> copies, Set<String> loading)
+			throws MacroException {
+		String name = StringUtil.toLowerCaseUS(cmdName);
+		if (copies.containsKey(name)) {
+			return copies.get(name);
+		}
+		if (!loading.add(name)) {
+			throw new MacroException("Circular tool dependency: " + cmdName);
+		}
+		var dependencies = getUsedMacros();
+		if (dependencies != null) {
+			for (Macro dependency : dependencies) {
+				dependency.copyForPreview(copies, loading);
+			}
+		}
+
+		XMLStringBuilder xml = new XMLStringBuilder();
+		xml.appendXMLHeader();
+		xml.startOpeningTag("geogebra", 0)
+				.attrRaw("format", GeoGebraConstants.XML_FILE_FORMAT).endTag();
+		xml.append(macroConsXML);
+		xml.closeTag("geogebra");
+		Macro copy = new Macro(kernel, cmdName);
+		MacroKernel previewKernel = kernel.newMacroKernel();
+		previewKernel.setPreviewMacros(copies);
+		copy.initMacro(createMacroConstruction(previewKernel, xml.toString()),
+				macroInputLabels, macroOutputLabels);
+		copy.setCopyCaptionsAndVisibility(copyCaptions);
+		// The preview can only read its copied construction and the explicit inputs.
+		previewKernel.setGlobalVariableLookup(false);
+		previewKernel.setSilentMode(true);
+		copies.put(name, copy);
+		loading.remove(name);
+		return copy;
 	}
 
 	/**

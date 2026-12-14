@@ -27,6 +27,7 @@ import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.kernelND.GeoDirectionND;
 import org.geogebra.common.kernel.kernelND.GeoPlaneND;
 import org.geogebra.common.main.MyError;
+import org.geogebra.common.util.StringUtil;
 import org.jspecify.annotations.NonNull;
 
 /**
@@ -36,6 +37,7 @@ public class MacroKernel extends Kernel {
 
 	private final @NonNull Kernel parentKernel;
 	private final @NonNull MacroConstruction macroCons;
+	private Map<String, Macro> previewMacros;
 
 	/**
 	 * Creates new kernel for macro
@@ -156,7 +158,15 @@ public class MacroKernel extends Kernel {
 	 */
 	@Override
 	public void addMacro(Macro macro) {
-		parentKernel.addMacro(macro);
+		if (previewMacros == null) {
+			parentKernel.addMacro(macro);
+		} else {
+			previewMacros.put(StringUtil.toLowerCaseUS(macro.getCommandName()), macro);
+		}
+	}
+
+	void setPreviewMacros(Map<String, Macro> previewMacros) {
+		this.previewMacros = previewMacros;
 	}
 
 	/**
@@ -165,7 +175,8 @@ public class MacroKernel extends Kernel {
 	 */
 	@Override
 	public Macro getMacro(String name) {
-		return parentKernel.getMacro(name);
+		return previewMacros == null ? parentKernel.getMacro(name)
+				: previewMacros.get(StringUtil.toLowerCaseUS(name));
 	}
 
 	// //////////////////////////////////////

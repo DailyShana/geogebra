@@ -19,9 +19,11 @@ package org.geogebra.common.euclidian.modes;
 import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.euclidian.EuclidianController;
 import org.geogebra.common.euclidian.Hits;
+import org.geogebra.common.euclidian.Previewable;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.geos.GeoNumberValue;
 import org.geogebra.common.kernel.geos.TestGeo;
 import org.geogebra.common.kernel.kernelND.GeoPointND;
@@ -226,5 +228,21 @@ public class ModeMacro {
 		int macroID = mode1 - EuclidianConstants.MACRO_MODE_ID_OFFSET;
 		macro = kernel.getMacro(macroID);
 		macroInput = macro.getInputTypes();
+	}
+
+	/**
+	 * @return preview for a planar tool with a point in its final input slot
+	 */
+	public Previewable createPreview() {
+		if (!ec.getView().isDefault2D() || macroInput.length == 0
+				|| !(macro.getMacroInput()[macroInput.length - 1] instanceof GeoPoint)) {
+			return null;
+		}
+		for (GeoElement output : macro.getMacroOutput()) {
+			if (MacroPreview.isGeometry(output)) {
+				return new MacroPreview(ec.getView(), macro, selection.getSelectedGeoList());
+			}
+		}
+		return null;
 	}
 }
