@@ -251,7 +251,7 @@ public class DrawLine extends SetDrawable implements Previewable {
 			y2 = k * x2 + d;
 			p1Pos = LEFT;
 			p2Pos = RIGHT;
-			clipTopBottom(minx, miny, maxy);
+			clipTopBottom(miny, maxy);
 		}
 		// abs(slope) >= 1
 		// x = k y + d
@@ -279,9 +279,9 @@ public class DrawLine extends SetDrawable implements Previewable {
 	// Cohen & Sutherland algorithm for line clipping on a rectangle
 	// Computergraphics I (Prof. Held) pp.100
 	// points (0, y1), (width, y2) -> clip on y=0 and y=height
-	private void clipTopBottom(double minx, double miny, double maxy) {
+	private void clipTopBottom(double miny, double maxy) {
 		// calc clip attributes for both points (x1,y1), (x2,y2)
-		attr1[TOP] = y1 < minx - EuclidianStatic.CLIP_DISTANCE;
+		attr1[TOP] = y1 < miny - EuclidianStatic.CLIP_DISTANCE;
 		attr1[BOTTOM] = y1 > maxy + EuclidianStatic.CLIP_DISTANCE;
 		attr2[TOP] = y2 < miny - EuclidianStatic.CLIP_DISTANCE;
 		attr2[BOTTOM] = y2 > maxy + EuclidianStatic.CLIP_DISTANCE;
