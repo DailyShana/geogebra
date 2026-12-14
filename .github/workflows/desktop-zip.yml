@@ -114,6 +114,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
         format: [exe, msi]
     steps:
@@ -126,6 +127,10 @@ jobs:
         env:
           INSTALLER_FORMAT: ${{ matrix.format }}
         run: |
+          trap {
+            Write-Host "::error::$($_.Exception.Message)"
+            exit 1
+          }
           $setup = (Resolve-Path "release/GeoGebra-Classic-5-Windows-x86_64-Setup.$env:INSTALLER_FORMAT").Path
           $msiLog = "$env:RUNNER_TEMP/geogebra-msi.log"
           if ($env:INSTALLER_FORMAT -eq 'msi') {
