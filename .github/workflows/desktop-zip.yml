@@ -152,9 +152,14 @@ jobs:
           $appIdBytes = [System.Text.Encoding]::Latin1.GetString([System.Text.Encoding]::Unicode.GetBytes("GeoGebra5mod`0"))
           if (-not $shortcutData.Contains($appIdBytes)) { throw "Missing GeoGebra5mod AppID in $shortcut" }
           $capabilities = 'HKLM:\Software\DailyShana\GeoGebra5mod\Capabilities\FileAssociations'
-          $registered = Get-ItemPropertyValue 'HKLM:\Software\RegisteredApplications' 'GeoGebra5mod'
-          if ($registered -ne 'Software\DailyShana\GeoGebra5mod\Capabilities') {
-            throw 'Expected the version-independent GeoGebra application registration'
+          $views = @([Microsoft.Win32.RegistryView]::Registry64, [Microsoft.Win32.RegistryView]::Registry32)
+          $registrations = foreach ($view in $views) {
+            $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, $view)
+            $key = $machine.OpenSubKey('Software\RegisteredApplications')
+            if ($null -ne $key) { $key.GetValue('GeoGebra5mod') }
+          }
+          if ($registrations -notcontains 'Software\DailyShana\GeoGebra5mod\Capabilities') {
+            throw "Expected the GeoGebra5mod application registration in the 64-bit or 32-bit registry view"
           }
           $associations = Get-ItemProperty $capabilities
           foreach ($extension in @('.ggb', '.ggt')) {
@@ -189,7 +194,11 @@ jobs:
           }
           if (-not (Test-Path $unrelated)) { throw 'Uninstall removed a file outside the package' }
           $remaining = Get-ItemProperty $capabilities -ErrorAction SilentlyContinue
-          $registered = Get-ItemPropertyValue 'HKLM:\Software\RegisteredApplications' 'GeoGebra5mod' -ErrorAction SilentlyContinue
+          $registered = foreach ($view in $views) {
+            $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, $view)
+            $key = $machine.OpenSubKey('Software\RegisteredApplications')
+            if ($null -ne $key) { $key.GetValue('GeoGebra5mod') }
+          }
           if ($registered -or $remaining.'.ggb' -or $remaining.'.ggt' -or -not (Test-Path "$prefs/prefs.xml")) {
             throw 'Uninstall must remove file associations and preserve user preferences'
           }
