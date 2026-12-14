@@ -193,15 +193,18 @@ jobs:
             throw "Uninstall failed (exit $($uninstall.ExitCode))"
           }
           if (-not (Test-Path $unrelated)) { throw 'Uninstall removed a file outside the package' }
-          $remaining = Get-ItemProperty $capabilities -ErrorAction SilentlyContinue
-          $registered = foreach ($view in $views) {
+          foreach ($view in $views) {
             $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, $view)
             $key = $machine.OpenSubKey('Software\RegisteredApplications')
-            if ($null -ne $key) { $key.GetValue('GeoGebra5mod') }
+            if ($null -ne $key -and $key.GetValueNames() -contains 'GeoGebra5mod') {
+              throw "Uninstall left the GeoGebra5mod registration in $view"
+            }
+            $key = $machine.OpenSubKey('Software\DailyShana\GeoGebra5mod\Capabilities\FileAssociations')
+            if ($null -ne $key -and ($key.GetValueNames() -contains '.ggb' -or $key.GetValueNames() -contains '.ggt')) {
+              throw "Uninstall left GeoGebra5mod file associations in $view"
+            }
           }
-          if ($registered -or $remaining.'.ggb' -or $remaining.'.ggt' -or -not (Test-Path "$prefs/prefs.xml")) {
-            throw 'Uninstall must remove file associations and preserve user preferences'
-          }
+          if (-not (Test-Path "$prefs/prefs.xml")) { throw 'Uninstall removed the GeoGebra preferences file' }
 
   release:
     if: startsWith(github.ref, 'refs/tags/mod-v') || startsWith(github.ref, 'refs/tags/dpi-preview-') || startsWith(github.ref, 'refs/tags/preview-')
