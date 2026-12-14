@@ -91,7 +91,7 @@ jobs:
           name: geogebra-classic-5-windows-portable
           path: portable
       - name: Install the Windows packaging tools
-        run: sudo apt-get update && sudo apt-get install -y nsis librsvg2-bin wixl
+        run: sudo apt-get update && sudo apt-get install -y nsis wixl msitools
       - name: Build the installer and update feed
         shell: bash
         env:
@@ -137,13 +137,24 @@ jobs:
             if (Test-Path $msiLog) { Get-Content $msiLog -Tail 80 }
             throw "Installer exited with code $($install.ExitCode)"
           }
-          $folder = "$env:ProgramFiles/GeoGebra 5.4 mod"
+          $folder = "$env:ProgramFiles/GeoGebra 5"
           $launcher = "$folder/GeoGebra.exe"
           if (-not (Test-Path "$folder/jre/bin/java.exe")) { throw 'Expected the bundled Java next to the launcher' }
-          $capabilities = 'HKLM:\Software\DailyShana\GeoGebraClassic5\Capabilities\FileAssociations'
+          $startMenu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\GeoGebra 5 mod"
+          if (-not (Test-Path "$startMenu\GeoGebra 5.lnk")) { throw 'Expected the mod Start Menu shortcut' }
+          $shell = New-Object -ComObject Shell.Application
+          $shortcut = $shell.NameSpace($startMenu).ParseName('GeoGebra 5.lnk')
+          if ($null -eq $shortcut -or $shortcut.ExtendedProperty('System.AppUserModel.ID') -ne 'GeoGebra5mod') {
+            throw 'Expected the mod Start Menu shortcut and taskbar ID'
+          }
+          $capabilities = 'HKLM:\Software\DailyShana\GeoGebra5mod\Capabilities\FileAssociations'
+          $registered = Get-ItemPropertyValue 'HKLM:\Software\RegisteredApplications' 'GeoGebra5mod'
+          if ($registered -ne 'Software\DailyShana\GeoGebra5mod\Capabilities') {
+            throw 'Expected the version-independent GeoGebra application registration'
+          }
           $associations = Get-ItemProperty $capabilities
           foreach ($extension in @('.ggb', '.ggt')) {
-            if ($associations.$extension -ne "DailyShana.GeoGebraClassic5.Mod$extension") {
+            if ($associations.$extension -ne "GeoGebra5mod$extension") {
               throw "Missing file association for $extension"
             }
           }
@@ -174,7 +185,8 @@ jobs:
           }
           if (-not (Test-Path $unrelated)) { throw 'Uninstall removed a file outside the package' }
           $remaining = Get-ItemProperty $capabilities -ErrorAction SilentlyContinue
-          if ($remaining.'.ggb' -or $remaining.'.ggt' -or -not (Test-Path "$prefs/prefs.xml")) {
+          $registered = Get-ItemPropertyValue 'HKLM:\Software\RegisteredApplications' 'GeoGebra5mod' -ErrorAction SilentlyContinue
+          if ($registered -or $remaining.'.ggb' -or $remaining.'.ggt' -or -not (Test-Path "$prefs/prefs.xml")) {
             throw 'Uninstall must remove file associations and preserve user preferences'
           }
 

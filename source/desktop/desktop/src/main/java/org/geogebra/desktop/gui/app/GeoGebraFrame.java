@@ -253,7 +253,7 @@ public class GeoGebraFrame extends JFrame
 
 	String getPreferredTitle() {
 		return app.getCurrentFile() == null
-				? "GeoGebra Classic 5"
+				? "GeoGebra 5"
 				: app.getCurrentFile().getName();
 	}
 
@@ -288,7 +288,7 @@ public class GeoGebraFrame extends JFrame
 		// Fixing #3772
 		if (AppD.WINDOWS) {
 			try {
-				AppId.setCurrentProcessExplicitAppUserModelID("geogebra.AppId");
+				AppId.setCurrentProcessExplicitAppUserModelID("GeoGebra5mod");
 				Log.debug("AppID = " + AppId.getCurrentProcessExplicitAppUserModelID());
 			} catch (Throwable t) {
 				Log.error("problem setting AppId: " + t.getMessage());

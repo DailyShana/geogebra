@@ -5,10 +5,16 @@ Unicode true
 !include "Sections.nsh"
 !include "nsDialogs.nsh"
 
-!define PRODUCT "GeoGebra 5.4 mod"
-!define PROGID_GGB "DailyShana.GeoGebraClassic5.Mod.ggb"
-!define PROGID_GGT "DailyShana.GeoGebraClassic5.Mod.ggt"
-!define CAPABILITIES "Software\DailyShana\GeoGebraClassic5\Capabilities"
+!define PRODUCT "GeoGebra 5"
+!define LEGACY_PRODUCT "GeoGebra 5.4 mod"
+!define APP_ID "GeoGebra5mod"
+!define START_MENU "GeoGebra 5 mod"
+!define DESKTOP_LINK "${PRODUCT} (DailyShana)"
+!define PROGID_GGB "${APP_ID}.ggb"
+!define PROGID_GGT "${APP_ID}.ggt"
+!define LEGACY_PROGID_GGB "DailyShana.GeoGebraClassic5.Mod.ggb"
+!define LEGACY_PROGID_GGT "DailyShana.GeoGebraClassic5.Mod.ggt"
+!define CAPABILITIES "Software\DailyShana\${APP_ID}\Capabilities"
 !define OPTIONS "$INSTDIR\uninstaller.ini"
 !define SETTINGS "Software\DailyShana\GeoGebraClassic5"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\DailyShanaGeoGebraClassic5"
@@ -83,18 +89,37 @@ LangString ShortcutDescription ${LANG_TRADCHINESE} "選擇哪些使用者可以�
     ${EndIf}
 !macroend
 
-!macro RemoveStartLinks
-    Delete "$SMPROGRAMS\${PRODUCT}\GeoGebra Classic 5.lnk"
-    Delete "$SMPROGRAMS\${PRODUCT}\Update settings and rollback.lnk"
-    Delete "$SMPROGRAMS\${PRODUCT}\Uninstall.lnk"
-    RMDir "$SMPROGRAMS\${PRODUCT}"
+!macro RemoveStartLinks FOLDER
+    Delete "$SMPROGRAMS\${FOLDER}\${PRODUCT}.lnk"
+    Delete "$SMPROGRAMS\${FOLDER}\Update settings and rollback.lnk"
+    Delete "$SMPROGRAMS\${FOLDER}\Uninstall.lnk"
+    RMDir "$SMPROGRAMS\${FOLDER}"
 !macroend
 
-!macro AddAssociation EXT PROGID LABEL MIME
-    SetRegView 64
+!macro SetShortcutAppId PATH
+    ClearErrors
+    ExecWait '$\"$INSTDIR\GeoGebra.exe$\" --set-shortcut-app-id $\"${PATH}$\"' $0
+    ${If} ${Errors}
+    ${OrIf} $0 != 0
+        DetailPrint "Could not set the GeoGebra shortcut application ID."
+    ${EndIf}
+!macroend
+
+!macro WriteFileClass PROGID LABEL
     WriteRegStr HKLM "Software\Classes\${PROGID}" "" "${LABEL}"
     WriteRegStr HKLM "Software\Classes\${PROGID}\DefaultIcon" "" "$INSTDIR\GeoGebra.exe,0"
     WriteRegStr HKLM "Software\Classes\${PROGID}\shell\open\command" "" '$\"$INSTDIR\GeoGebra.exe$\" $\"%1$\"'
+!macroend
+
+!macro AddAssociation EXT PROGID LEGACY_PROGID LABEL MIME
+    SetRegView 64
+    !insertmacro WriteFileClass "${PROGID}" "${LABEL}"
+    # An existing Windows default-app choice may still refer to the old ProgID.
+    ReadRegStr $0 HKLM "Software\Classes\${LEGACY_PROGID}" ""
+    ${If} $0 != ""
+        !insertmacro WriteFileClass "${LEGACY_PROGID}" "${LABEL}"
+        DeleteRegValue HKLM "Software\Classes\${EXT}\OpenWithProgids" "${LEGACY_PROGID}"
+    ${EndIf}
     WriteRegStr HKLM "Software\Classes\${EXT}\OpenWithProgids" "${PROGID}" ""
     WriteRegStr HKLM "${CAPABILITIES}\FileAssociations" "${EXT}" "${PROGID}"
     WriteRegStr HKLM "${CAPABILITIES}\MIMEAssociations" "${MIME}" "${PROGID}"
@@ -106,12 +131,13 @@ LangString ShortcutDescription ${LANG_TRADCHINESE} "選擇哪些使用者可以�
     DeleteRegKey HKLM "Software\Classes\${PROGID}"
 !macroend
 
-!macro ClearAssociations
+!macro ClearAppRegistration
     SetRegView 64
-    DeleteRegValue HKLM "Software\RegisteredApplications" "${PRODUCT}"
+    DeleteRegValue HKLM "Software\RegisteredApplications" "${APP_ID}"
+    DeleteRegValue HKLM "Software\RegisteredApplications" "${LEGACY_PRODUCT}"
+    DeleteRegValue HKLM "Software\RegisteredApplications" "DailyShana.GeoGebra5"
     DeleteRegKey HKLM "${CAPABILITIES}"
-    !insertmacro RemoveAssociation ".ggb" "${PROGID_GGB}"
-    !insertmacro RemoveAssociation ".ggt" "${PROGID_GGT}"
+    DeleteRegKey HKLM "${SETTINGS}\Capabilities"
     SetRegView 32
 !macroend
 
@@ -140,13 +166,19 @@ Section "GeoGebra"
     ${If} $1 == "current"
         SetShellVarContext current
     ${EndIf}
-    !insertmacro RemoveStartLinks
+    ReadINIStr $1 "${OPTIONS}" "Shortcuts" "StartMenu"
+    ${If} $1 == "1"
+        !insertmacro RemoveStartLinks "${START_MENU}"
+        Delete "$SMPROGRAMS\${LEGACY_PRODUCT}\GeoGebra Classic 5.lnk"
+        !insertmacro RemoveStartLinks "${LEGACY_PRODUCT}"
+    ${EndIf}
     ReadINIStr $1 "${OPTIONS}" "Shortcuts" "Desktop"
     ${If} $1 == "1"
-        Delete "$DESKTOP\${PRODUCT}.lnk"
+        Delete "$DESKTOP\${DESKTOP_LINK}.lnk"
+        Delete "$DESKTOP\${LEGACY_PRODUCT}.lnk"
     ${EndIf}
     SetShellVarContext all
-    !insertmacro ClearAssociations
+    !insertmacro ClearAppRegistration
 
     Delete "${OPTIONS}"
     WriteINIStr "${OPTIONS}" "Shortcuts" "Scope" "$ShortcutScope"
@@ -170,41 +202,51 @@ SectionEnd
 Section "$(StartLinks)" StartLinksSection
     SectionIn 1
     !insertmacro SetShortcutScope
-    CreateDirectory "$SMPROGRAMS\${PRODUCT}"
-    CreateShortCut "$SMPROGRAMS\${PRODUCT}\GeoGebra Classic 5.lnk" "$INSTDIR\GeoGebra.exe"
-    CreateShortCut "$SMPROGRAMS\${PRODUCT}\Update settings and rollback.lnk" "$INSTDIR\GeoGebra.exe" "--updates"
-    CreateShortCut "$SMPROGRAMS\${PRODUCT}\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
+    CreateDirectory "$SMPROGRAMS\${START_MENU}"
+    CreateShortCut "$SMPROGRAMS\${START_MENU}\${PRODUCT}.lnk" "$INSTDIR\GeoGebra.exe"
+    !insertmacro SetShortcutAppId "$SMPROGRAMS\${START_MENU}\${PRODUCT}.lnk"
+    CreateShortCut "$SMPROGRAMS\${START_MENU}\Update settings and rollback.lnk" "$INSTDIR\GeoGebra.exe" "--updates"
+    CreateShortCut "$SMPROGRAMS\${START_MENU}\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
     WriteINIStr "${OPTIONS}" "Shortcuts" "StartMenu" "1"
 SectionEnd
 
 Section /o "$(DesktopLink)" DesktopLinkSection
     !insertmacro SetShortcutScope
-    CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\GeoGebra.exe"
+    CreateShortCut "$DESKTOP\${DESKTOP_LINK}.lnk" "$INSTDIR\GeoGebra.exe"
+    !insertmacro SetShortcutAppId "$DESKTOP\${DESKTOP_LINK}.lnk"
     WriteINIStr "${OPTIONS}" "Shortcuts" "Desktop" "1"
 SectionEnd
 
 Section "$(ConstructionAssoc)" ConstructionAssocSection
     SectionIn 1
-    !insertmacro AddAssociation ".ggb" "${PROGID_GGB}" "GeoGebra construction" "application/vnd.geogebra.file"
+    !insertmacro AddAssociation ".ggb" "${PROGID_GGB}" "${LEGACY_PROGID_GGB}" "GeoGebra construction" "application/vnd.geogebra.file"
     WriteINIStr "${OPTIONS}" "Associations" "GGB" "1"
 SectionEnd
 
 Section "$(ToolsAssoc)" ToolsAssocSection
     SectionIn 1
-    !insertmacro AddAssociation ".ggt" "${PROGID_GGT}" "GeoGebra tools" "application/vnd.geogebra.tool"
+    !insertmacro AddAssociation ".ggt" "${PROGID_GGT}" "${LEGACY_PROGID_GGT}" "GeoGebra tools" "application/vnd.geogebra.tool"
     WriteINIStr "${OPTIONS}" "Associations" "GGT" "1"
 SectionEnd
 
 Section -RegisterCapabilities
+    SetRegView 64
+    ${IfNot} ${SectionIsSelected} ${ConstructionAssocSection}
+        !insertmacro RemoveAssociation ".ggb" "${PROGID_GGB}"
+        !insertmacro RemoveAssociation ".ggb" "${LEGACY_PROGID_GGB}"
+    ${EndIf}
+    ${IfNot} ${SectionIsSelected} ${ToolsAssocSection}
+        !insertmacro RemoveAssociation ".ggt" "${PROGID_GGT}"
+        !insertmacro RemoveAssociation ".ggt" "${LEGACY_PROGID_GGT}"
+    ${EndIf}
     ${If} ${SectionIsSelected} ${ConstructionAssocSection}
     ${OrIf} ${SectionIsSelected} ${ToolsAssocSection}
-        SetRegView 64
         WriteRegStr HKLM "${CAPABILITIES}" "ApplicationName" "${PRODUCT}"
-        WriteRegStr HKLM "${CAPABILITIES}" "ApplicationDescription" "GeoGebra Classic 5"
+        WriteRegStr HKLM "${CAPABILITIES}" "ApplicationDescription" "${PRODUCT}"
         WriteRegStr HKLM "${CAPABILITIES}" "ApplicationIcon" "$INSTDIR\GeoGebra.exe,0"
-        WriteRegStr HKLM "Software\RegisteredApplications" "${PRODUCT}" "${CAPABILITIES}"
-        SetRegView 32
+        WriteRegStr HKLM "Software\RegisteredApplications" "${APP_ID}" "${CAPABILITIES}"
     ${EndIf}
+    SetRegView 32
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
@@ -213,7 +255,7 @@ Function .onInit
     ReadRegStr $0 HKLM "Software\DailyShana\GeoGebraClassic5MSI" "InstallDir"
     SetRegView 32
     ${If} $0 != ""
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Remove the GeoGebra 5.4 mod MSI installation before running this setup." /SD IDOK
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Remove the DailyShana GeoGebra 5 MSI installation before running this setup." /SD IDOK
         SetErrorLevel 3
         Abort
     ${EndIf}
@@ -259,22 +301,24 @@ Section "Uninstall"
     !insertmacro SetShortcutScope
     ReadINIStr $0 "${OPTIONS}" "Shortcuts" "StartMenu"
     ${If} $0 == "1"
-        !insertmacro RemoveStartLinks
+        !insertmacro RemoveStartLinks "${START_MENU}"
     ${EndIf}
     ReadINIStr $0 "${OPTIONS}" "Shortcuts" "Desktop"
     ${If} $0 == "1"
-        Delete "$DESKTOP\${PRODUCT}.lnk"
+        Delete "$DESKTOP\${DESKTOP_LINK}.lnk"
     ${EndIf}
     SetRegView 64
-    DeleteRegValue HKLM "Software\RegisteredApplications" "${PRODUCT}"
+    DeleteRegValue HKLM "Software\RegisteredApplications" "${APP_ID}"
     DeleteRegKey HKLM "${CAPABILITIES}"
     ReadINIStr $0 "${OPTIONS}" "Associations" "GGB"
     ${If} $0 == "1"
         !insertmacro RemoveAssociation ".ggb" "${PROGID_GGB}"
+        !insertmacro RemoveAssociation ".ggb" "${LEGACY_PROGID_GGB}"
     ${EndIf}
     ReadINIStr $0 "${OPTIONS}" "Associations" "GGT"
     ${If} $0 == "1"
         !insertmacro RemoveAssociation ".ggt" "${PROGID_GGT}"
+        !insertmacro RemoveAssociation ".ggt" "${LEGACY_PROGID_GGT}"
     ${EndIf}
     SetRegView 32
     Delete "${OPTIONS}"

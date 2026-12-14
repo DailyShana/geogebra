@@ -1,12 +1,18 @@
 # Windows installer and updates
 
-The setup EXE installs GeoGebra Classic 5 for all users in
-`%ProgramFiles%\GeoGebra 5.4 mod` by default and requires administrator access.
+The setup EXE installs GeoGebra 5 for all users in
+`%ProgramFiles%\GeoGebra 5` by default and requires administrator access.
 `GeoGebra.exe` and the bundled runtime live directly in that directory. Setup
 offers Standard and Custom installations, English and Chinese wizard languages,
 Start Menu and desktop shortcuts, and registration for opening `.ggb` and
 `.ggt` files. Windows manages which application opens each type by default.
-Open **GeoGebra 5.4 mod →
+
+The default installation directory and Windows application registration are
+shared across mod releases. Setup reuses the registered installation directory
+on upgrade, including the old `GeoGebra 5.4 mod` directory or a custom path.
+A fresh installation uses the new default. Windows registration, file
+associations and taskbar grouping use the `GeoGebra5mod` identifier.
+Open **GeoGebra 5 mod →
 Update settings and rollback** from the Start menu to turn off automatic checks
 or revert the last application update. The reverted release is skipped until a
 newer release is available. To go back across an installer upgrade, use
@@ -57,8 +63,9 @@ download and run setup. Cached updates and update preferences live under
 
 ## Build locally
 
-Use a Java 17 JDK and install NSIS, `wixl`, Python 3, OpenSSL, and `rsvg-convert`
-(`librsvg2-bin` on Ubuntu).
+Use a Java 17 JDK and install NSIS, `wixl`, `msitools`, Python 3, and OpenSSL.
+The Windows launcher and installers share the multi-resolution GeoGebra 5 icon
+from the official Windows 5.4.938.0 launcher.
 
 ```sh
 scripts/portable/build.sh release/GeoGebra-Classic-5-Windows-x86_64-portable.zip windows

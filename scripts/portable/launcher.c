@@ -1,6 +1,58 @@
 #define WIN32_LEAN_AND_MEAN
+#define COBJMACROS
 #include <windows.h>
+#include <objbase.h>
+#include <shellapi.h>
+#include <shobjidl.h>
+#include <initguid.h>
+#include <propkey.h>
 #include <wchar.h>
+
+static const wchar_t app_id[] = L"GeoGebra5mod";
+
+static HRESULT set_shortcut_app_id(const wchar_t *path)
+{
+    HRESULT result = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    if (FAILED(result)) {
+        return result;
+    }
+
+    IShellLinkW *link = NULL;
+    IPersistFile *file = NULL;
+    IPropertyStore *properties = NULL;
+    result = CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER,
+                             &IID_IShellLinkW, (void **)&link);
+    if (SUCCEEDED(result)) {
+        result = IShellLinkW_QueryInterface(link, &IID_IPersistFile, (void **)&file);
+    }
+    if (SUCCEEDED(result)) {
+        result = IPersistFile_Load(file, path, STGM_READWRITE);
+    }
+    if (SUCCEEDED(result)) {
+        result = IShellLinkW_QueryInterface(link, &IID_IPropertyStore, (void **)&properties);
+    }
+    if (SUCCEEDED(result)) {
+        wchar_t id[ARRAYSIZE(app_id)];
+        wcscpy(id, app_id);
+        PROPVARIANT value = { .vt = VT_LPWSTR, .pwszVal = id };
+        result = IPropertyStore_SetValue(properties, &PKEY_AppUserModel_ID, &value);
+        if (SUCCEEDED(result)) {
+            result = IPropertyStore_Commit(properties);
+        }
+        IPropertyStore_Release(properties);
+    }
+    if (SUCCEEDED(result)) {
+        result = IPersistFile_Save(file, path, TRUE);
+    }
+    if (file) {
+        IPersistFile_Release(file);
+    }
+    if (link) {
+        IShellLinkW_Release(link);
+    }
+    CoUninitialize();
+    return result;
+}
 
 static int startup_error(const wchar_t *message)
 {
@@ -13,6 +65,19 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     (void)instance;
     (void)previous;
     (void)show;
+
+    const wchar_t shortcut_option[] = L"--set-shortcut-app-id ";
+    if (wcsncmp(arguments, shortcut_option, ARRAYSIZE(shortcut_option) - 1) == 0) {
+        int count;
+        wchar_t **args = CommandLineToArgvW(GetCommandLineW(), &count);
+        if (!args) {
+            return 1;
+        }
+        int result = count == 3 && SUCCEEDED(set_shortcut_app_id(args[2])) ? 0 : 1;
+        LocalFree(args);
+        return result;
+    }
+    SetCurrentProcessExplicitAppUserModelID(app_id);
 
     // CreateProcessW accepts at most 32,767 UTF-16 code units including NUL.
     static wchar_t directory[32767], java[32767], command[32767], updater[32767];

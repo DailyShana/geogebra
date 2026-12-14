@@ -6,10 +6,13 @@ from uuid import UUID, uuid5
 from xml.etree import ElementTree as ET
 
 
-APP_NAME = "GeoGebra 5.4 mod"
+APP_NAME = "GeoGebra 5"
+APP_ID = "GeoGebra5mod"
+START_MENU = "GeoGebra 5 mod"
+DESKTOP_LINK = f"{APP_NAME} (DailyShana)"
 NSIS_KEY = r"Software\DailyShana\GeoGebraClassic5"
 MSI_KEY = NSIS_KEY + "MSI"
-CAPABILITIES = NSIS_KEY + r"\Capabilities"
+CAPABILITIES = rf"Software\DailyShana\{APP_ID}\Capabilities"
 UPGRADE_CODE = UUID("dba28ff1-e257-40ea-9f68-60d056b54c7a")
 
 
@@ -46,7 +49,7 @@ def add_shortcuts(programs, desktop, product):
     start_feature = element(product, "Feature", Id="StartMenu", Title="Start Menu shortcuts", Level="1")
     start = component(programs, start_feature, "StartShortcuts")
     for ident, name, args in (
-        ("StartGeoGebra", "GeoGebra Classic 5", ""),
+        ("StartGeoGebra", APP_NAME, ""),
         ("UpdateSettings", "Update settings and rollback", "--updates"),
     ):
         element(start, "Shortcut", Id=ident, Name=name, Target="[#Launcher]",
@@ -56,7 +59,7 @@ def add_shortcuts(programs, desktop, product):
 
     desk_feature = element(product, "Feature", Id="DesktopShortcut", Title="Desktop shortcut", Level="2")
     desk = component(desktop, desk_feature, "DesktopShortcutComponent")
-    element(desk, "Shortcut", Id="DesktopGeoGebra", Name=APP_NAME, Target="[#Launcher]",
+    element(desk, "Shortcut", Id="DesktopGeoGebra", Name=DESKTOP_LINK, Target="[#Launcher]",
             WorkingDirectory="INSTALLDIR")
     registry(desk, MSI_KEY, "DesktopShortcut", "1", "yes")
 
@@ -68,7 +71,7 @@ def add_file_types(install, product):
         (".ggb", "GeoGebra construction", "application/vnd.geogebra.file"),
         (".ggt", "GeoGebra tools", "application/vnd.geogebra.tool"),
     ):
-        prog_id = "DailyShana.GeoGebraClassic5.Mod" + extension
+        prog_id = APP_ID + extension
         classes = "Software\\Classes\\" + prog_id
         registry(item, classes, "", description)
         registry(item, classes + r"\DefaultIcon", "", "[#Launcher],0")
@@ -77,9 +80,9 @@ def add_file_types(install, product):
         registry(item, CAPABILITIES + r"\FileAssociations", extension, prog_id)
         registry(item, CAPABILITIES + r"\MIMEAssociations", mime, prog_id)
     registry(item, CAPABILITIES, "ApplicationName", APP_NAME)
-    registry(item, CAPABILITIES, "ApplicationDescription", "GeoGebra Classic 5")
+    registry(item, CAPABILITIES, "ApplicationDescription", APP_NAME)
     registry(item, CAPABILITIES, "ApplicationIcon", "[#Launcher],0")
-    registry(item, r"Software\RegisteredApplications", APP_NAME, CAPABILITIES, "yes")
+    registry(item, r"Software\RegisteredApplications", APP_ID, CAPABILITIES, "yes")
 
 
 def main(tag, version):
@@ -96,10 +99,10 @@ def main(tag, version):
         prop = element(product, "Property", Id=search)
         element(prop, "RegistrySearch", Id=search, Root="HKLM", Key=key, Name="InstallDir",
                 Type="raw", Win64=win64)
-    element(product, "Condition", Message="Remove the existing GeoGebra 5.4 mod setup installation first.").text = (
+    element(product, "Condition", Message="Remove the existing DailyShana GeoGebra 5 setup installation first.").text = (
         "Installed OR NOT EXEINSTALLDIR"
     )
-    element(product, "Condition", Message="Remove the previous GeoGebra 5.4 mod MSI installation first.").text = (
+    element(product, "Condition", Message="Remove the previous DailyShana GeoGebra 5 MSI installation first.").text = (
         "Installed OR NOT MSIINSTALLDIR"
     )
 
@@ -107,7 +110,7 @@ def main(tag, version):
     program_files = element(target, "Directory", Id="ProgramFiles64Folder")
     install = element(program_files, "Directory", Id="INSTALLDIR", Name=APP_NAME)
     programs = element(target, "Directory", Id="ProgramMenuFolder")
-    start_menu = element(programs, "Directory", Id="ModStartMenu", Name=APP_NAME)
+    start_menu = element(programs, "Directory", Id="ModStartMenu", Name=START_MENU)
     desktop = element(target, "Directory", Id="DesktopFolder")
     main_feature = element(product, "Feature", Id="MainProgram", Title=APP_NAME, Level="1", Absent="disallow")
     payload(install, main_feature, Path("app"))
@@ -118,6 +121,15 @@ def main(tag, version):
     add_file_types(install, product)
     ET.indent(wix)
     ET.ElementTree(wix).write("geogebra.wxs", encoding="utf-8", xml_declaration=True)
+    # wixl does not emit MsiShortcutProperty from WiX shortcut elements.
+    Path("MsiShortcutProperty.idt").write_text(
+        "MsiShortcutProperty\tShortcut_\tPropertyKey\tPropVariantValue\n"
+        "s72\ts72\ts0\ts0\n"
+        "MsiShortcutProperty\tMsiShortcutProperty\n"
+        f"StartAppId\tStartGeoGebra\tSystem.AppUserModel.ID\t{APP_ID}\n"
+        f"DesktopAppId\tDesktopGeoGebra\tSystem.AppUserModel.ID\t{APP_ID}\n",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":

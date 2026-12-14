@@ -74,24 +74,13 @@ printf 'tag=%s\ninstallerGeneration=%s\npublicKey=%s\n' \
     "$tag" "$generation" "$public_key" > "$app/installer.properties"
 
 installer=GeoGebra-Classic-5-Windows-x86_64-Setup.exe
-logo="$scripts/../../source/shared/common/src/main/resources/org/geogebra/common/icons/svg/web/matDesignIcons/burgerMenu/geogebra_color.svg"
-python3 - "$logo" "$work" <<'PYCODE'
+icon="$scripts/../portable/geogebra.ico"
+cp -- "$icon" "$work/geogebra.ico"
+python3 - "$work" <<'PYCODE'
 from pathlib import Path
-from struct import pack
-from subprocess import check_output
 import sys
 
-logo, work = map(Path, sys.argv[1:])
-sizes = (16, 24, 32, 48, 64, 128, 256)
-directory = bytearray(pack("<HHH", 0, 1, len(sizes)))
-images = bytearray()
-for size in sizes:
-    png = check_output(["rsvg-convert", "--width", str(size), "--height", str(size), str(logo)])
-    offset = 6 + 16 * len(sizes) + len(images)
-    directory.extend(pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(png), offset))
-    images.extend(png)
-(work / "geogebra.ico").write_bytes(directory + images)
-
+work = Path(sys.argv[1])
 # Remove only packaged files, including when a user chooses a custom install directory.
 app = work / "app"
 paths = sorted(app.rglob("*"), key=lambda path: (-len(path.parts), path.as_posix()))
@@ -111,6 +100,7 @@ makensis -V3 "-DOUTPUT=$work/release/$installer" "-DAPP_DIR=$app" \
     cd "$work"
     python3 "$scripts/write-msi.py" "$tag" "$version"
     wixl -a x64 -o "release/${installer%.exe}.msi" geogebra.wxs
+    msibuild "release/${installer%.exe}.msi" -i MsiShortcutProperty.idt
 )
 (
     cd "$work/release"

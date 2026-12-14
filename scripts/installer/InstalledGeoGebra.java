@@ -22,7 +22,7 @@ import static java.nio.file.StandardOpenOption.CREATE;
 import static java.nio.file.StandardOpenOption.WRITE;
 
 public final class InstalledGeoGebra {
-    private static final String TITLE = "GeoGebra Classic 5 Updates";
+    private static final String TITLE = "GeoGebra 5 Updates";
 
     private final Path app;
     private final Path data;
