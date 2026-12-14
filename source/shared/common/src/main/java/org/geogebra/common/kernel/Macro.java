@@ -61,6 +61,7 @@ public class Macro {
 	private Integer viewId = null;
 	private LinkedList<AlgoElement> usingAlgos = new LinkedList<>();
 	private boolean copyCaptions;
+	private boolean useDefaultOutputStyle;
 
 	/**
 	 * Creates a new macro using the given input and output GeoElements.
@@ -737,7 +738,8 @@ public class Macro {
 				.attr("toolHelp", toolHelp)
 				.attr("iconFile", iconFileName)
 				.attr("showInToolBar", showInToolBar)
-				.attr("copyCaptions", copyCaptions);
+				.attr("copyCaptions", copyCaptions)
+				.attr("useDefaultOutputStyle", useDefaultOutputStyle);
 		if (viewId != null) {
 			sb.attr("viewId", viewId);
 		}
@@ -838,6 +840,40 @@ public class Macro {
 	 */
 	public boolean isCopyCaptionsAndVisibility() {
 		return copyCaptions;
+	}
+
+	/**
+	 * @param useDefaultOutputStyle whether new outputs inherit construction defaults
+	 */
+	public void setUseDefaultOutputStyle(boolean useDefaultOutputStyle) {
+		this.useDefaultOutputStyle = useDefaultOutputStyle;
+	}
+
+	/**
+	 * @return whether new outputs inherit construction defaults
+	 */
+	public boolean usesDefaultOutputStyle() {
+		return useDefaultOutputStyle;
+	}
+
+	/**
+	 * @param defaults construction defaults in the document using this tool
+	 * @return the single preset the tool can edit, or null for mixed outputs
+	 *         and tools that keep the template style
+	 */
+	public GeoElement getSharedOutputStyle(ConstructionDefaults defaults) {
+		if (!useDefaultOutputStyle || macroOutput.length == 0) {
+			return null;
+		}
+		GeoElement first = macroOutput[0];
+		GeoElement style = defaults.getMacroOutputStyle(first);
+		for (int i = 1; i < macroOutput.length; i++) {
+			if (macroOutput[i].getGeoClassType() != first.getGeoClassType()
+					|| defaults.getMacroOutputStyle(macroOutput[i]) != style) {
+				return null;
+			}
+		}
+		return style;
 	}
 
 	/**

@@ -55,6 +55,7 @@ public class ToolNameIconPanelD extends JPanel {
 	private JTextField tfToolHelp;
 	private JTextField tfToolName;
 	private JCheckBox cbShowInToolBar;
+	private JCheckBox cbUseDefaultOutputStyle;
 	private JLabel labelIcon;
 	private String iconFileName;
 	private JButton btIconFile;
@@ -298,6 +299,17 @@ public class ToolNameIconPanelD extends JPanel {
 				app.updateMenubar();
 			}
 		});
+		cbUseDefaultOutputStyle = new JCheckBox(loc.getMenu("Tool.UseDefaultOutputStyle"),
+				!edithappens);
+		add(cbUseDefaultOutputStyle,
+				new GridBagConstraints(1, 4, 2, 1, 0, 0, GridBagConstraints.WEST,
+						GridBagConstraints.NONE, new Insets(0, 0, 0, 0), 0, 0));
+		cbUseDefaultOutputStyle.addActionListener(e -> {
+			updateMacro();
+			if (macro != null) {
+				app.updateStyleBars();
+			}
+		});
 	}
 
 	/**
@@ -314,6 +326,7 @@ public class ToolNameIconPanelD extends JPanel {
 		macro.setToolName(getToolName());
 		macro.setToolHelp(getToolHelp());
 		macro.setShowInToolBar(showInToolBar());
+		macro.setUseDefaultOutputStyle(usesDefaultOutputStyle());
 		macro.setIconFileName(getIconFileName());
 
 		// be careful when changing the command name of a macro
@@ -343,6 +356,7 @@ public class ToolNameIconPanelD extends JPanel {
 		tfCmdName.setText(macro.getCommandName());
 		tfToolHelp.setText(macro.getToolHelp());
 		cbShowInToolBar.setSelected(macro.isShowInToolBar());
+		cbUseDefaultOutputStyle.setSelected(macro.usesDefaultOutputStyle());
 		setIconFileName(macro.getIconFileName());
 	}
 
@@ -368,6 +382,7 @@ public class ToolNameIconPanelD extends JPanel {
 			tfCmdName.setText("");
 			tfToolHelp.setText("");
 			cbShowInToolBar.setSelected(false);
+			cbUseDefaultOutputStyle.setSelected(false);
 			iconFileName = "";
 			labelIcon.setIcon(null);
 		} else {
@@ -378,8 +393,16 @@ public class ToolNameIconPanelD extends JPanel {
 		tfCmdName.setEnabled(enabled);
 		tfToolHelp.setEnabled(enabled);
 		cbShowInToolBar.setEnabled(enabled);
+		cbUseDefaultOutputStyle.setEnabled(enabled);
 		labelIcon.setEnabled(enabled);
 		btIconFile.setEnabled(enabled);
+	}
+
+	/**
+	 * @return whether new outputs should inherit construction defaults
+	 */
+	public boolean usesDefaultOutputStyle() {
+		return cbUseDefaultOutputStyle.isSelected();
 	}
 
 	@Override

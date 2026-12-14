@@ -726,6 +726,15 @@ public class ConstructionDefaults implements SettingListener<LabelSettings> {
 	}
 
 	/**
+	 * @param output output in a tool's construction
+	 * @return its appearance preset, if there is one
+	 */
+	public GeoElement getMacroOutputStyle(GeoElement output) {
+		int type = getDefaultType(output);
+		return type == DEFAULT_LINE && !output.isGeoLine() ? null : getDefaultGeo(type);
+	}
+
+	/**
 	 * Adds a key/value pair to defaultGeoElements. (used by
 	 * Euclidian.EuclidianStyleBar to restore a default geo to previous state)
 	 *

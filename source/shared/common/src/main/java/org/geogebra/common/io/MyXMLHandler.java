@@ -2520,6 +2520,7 @@ public class MyXMLHandler implements DocHandler {
 			macro.setToolName(toolName);
 			boolean copyCaptions = parseBoolean(attrs.get("copyCaptions"));
 			macro.setCopyCaptionsAndVisibility(copyCaptions);
+			macro.setUseDefaultOutputStyle(parseBoolean(attrs.get("useDefaultOutputStyle")));
 			String toolHelp = attrs.get("toolHelp");
 			macro.setToolHelp(toolHelp);
 			String iconFile = attrs.get("iconFile");

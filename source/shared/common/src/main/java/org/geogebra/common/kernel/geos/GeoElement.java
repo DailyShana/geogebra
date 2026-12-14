@@ -1217,6 +1217,22 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 	}
 
 	/**
+	 * Applies the drawing properties edited by the style bar.
+	 * @param preset source for color, fill, line and point styles
+	 */
+	public void applyDrawingStyle(GeoElement preset) {
+		setColorVisualStyle(preset);
+		setLineThickness(preset.getLineThickness());
+		setLineType(preset.getLineType());
+		setLineTypeHidden(preset.getLineTypeHidden());
+		setLineOpacity(preset.getLineOpacity());
+		if (this instanceof PointProperties point && preset instanceof PointProperties pointStyle) {
+			point.setPointSize(pointStyle.getPointSize());
+			point.setPointStyle(pointStyle.getPointStyle());
+		}
+	}
+
+	/**
 	 * Set visual style from geo, except for
 	 *  * auxiliary flag
 	 *  * fixed flag

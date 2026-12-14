@@ -337,7 +337,7 @@ public class EuclidianStyleBarD extends JToolBar implements ActionListener, Eucl
 		// -----------------------------------------------------
 		// All other modes: load activeGeoList with current default geo
 		// -----------------------------------------------------
-		else if (selection.getDefaultMap().containsKey(mode) || EuclidianView.isPenMode(mode)) {
+		else {
 			// Save the current default geo state in oldDefaultGeo.
 			// Stylebar buttons can temporarily change a default geo, but this
 			// default
@@ -346,10 +346,10 @@ public class EuclidianStyleBarD extends JToolBar implements ActionListener, Eucl
 				selection.restoreConstructionDefaults();
 			}
 			selection.updateDefaultsForMode(mode);
-			activeGeoList = selection.getDefaultGeos();
-
-			// we also update stylebars according to just created geos
-			activeGeoList.addAll(ec.getJustCreatedGeos());
+			if (!selection.getDefaultGeos().isEmpty() || EuclidianView.isPenMode(mode)) {
+				activeGeoList.addAll(selection.getDefaultGeos());
+				activeGeoList.addAll(ec.getJustCreatedGeos());
+			}
 		}
 
 		updatePreferredSize();

@@ -107,6 +107,17 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		setInputOutput();
 		compute();
 
+		// Saved objects already have their own style in the construction XML.
+		if (add && macro.usesDefaultOutputStyle() && !cons.isFileLoading()) {
+			var defaults = cons.getConstructionDefaults();
+			for (int i = 0; i < macroOutput.length; i++) {
+				GeoElement preset = defaults.getMacroOutputStyle(macroOutput[i]);
+				if (preset != null) {
+					getOutput(i).applyDrawingStyle(preset);
+				}
+			}
+		}
+
 		// check if macro construction has euclidianAlgos
 		if (macro.getMacroConstruction().getEuclidianViewCECount() > 0) {
 			cons.registerEuclidianViewCE(this);

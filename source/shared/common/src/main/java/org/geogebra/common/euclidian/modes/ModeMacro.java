@@ -64,11 +64,19 @@ public class ModeMacro {
 		// do we have everything we need?
 		if (ec.selGeos() == macroInput.length) {
 			GeoElement[] res = kernel.useMacro(null, macro, ec.getSelectedGeos());
+			if (res != null
+					&& macro.getSharedOutputStyle(kernel.getConstruction().getConstructionDefaults())
+							!= null) {
+				ec.memorizeJustCreatedGeos(res);
+			} else {
+				ec.clearJustCreatedGeos();
+			}
 			if (callback2 != null) {
 				callback2.callback(true);
 			}
 			return res != null;
 		}
+		ec.clearJustCreatedGeos();
 		if (callback2 != null) {
 			callback2.callback(false);
 		}

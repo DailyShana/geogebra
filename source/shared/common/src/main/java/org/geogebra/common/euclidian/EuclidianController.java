@@ -5297,19 +5297,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 				break;
 
 			case EuclidianConstants.MODE_MACRO:
-				// TODO: is memorizeJustCreatedGeos... needed here?
-				// if not, wee needn't callback2 here, we can use the
-				// another callback object in macro, which we got
-				// in parameter.
-				final boolean selPreview = selectionPreview;
-				AsyncOperation<Boolean> callback2 = (arg) -> {
-					memorizeJustCreatedGeosAfterProcessMode(null, selPreview);
-					if (callback != null) {
-						callback.callback(arg);
-					}
-				};
-
-				return getMacroMode().macro(hits, callback2, selectionPreview);
+				return getMacroMode().macro(hits, callback, selectionPreview);
 
 			case EuclidianConstants.MODE_AREA:
 				ret = area(hits, selectionPreview);

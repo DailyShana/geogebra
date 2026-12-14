@@ -215,6 +215,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 			newTool.setToolName(namePanel.getToolName());
 			newTool.setToolHelp(namePanel.getToolHelp());
 			newTool.setShowInToolBar(namePanel.showInToolBar());
+			newTool.setUseDefaultOutputStyle(namePanel.usesDefaultOutputStyle());
 			newTool.setIconFileName(namePanel.getIconFileName());
 
 			AppD appToSave = app;

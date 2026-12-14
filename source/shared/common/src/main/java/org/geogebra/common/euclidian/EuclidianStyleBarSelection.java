@@ -101,6 +101,14 @@ public class EuclidianStyleBarSelection {
 	 */
 	public void updateDefaultsForMode(int mode) {
 		defaultGeos = new ArrayList<>();
+		if (mode >= EuclidianConstants.MACRO_MODE_ID_OFFSET) {
+			var macro = app.getKernel().getMacro(mode - EuclidianConstants.MACRO_MODE_ID_OFFSET);
+			GeoElement preset = macro == null ? null : macro.getSharedOutputStyle(getDefaults());
+			if (preset != null) {
+				defaultGeos.add(preset);
+			}
+			return;
+		}
 		if (EuclidianView.isPenMode(mode)) {
 			GeoElement geo = ec.getPen().getDefaultPenLine();
 			if (geo != null) {
@@ -109,6 +117,9 @@ public class EuclidianStyleBarSelection {
 			return;
 		}
 		Integer type = getDefaultType(mode);
+		if (type == null) {
+			return;
+		}
 		if (type.equals(ConstructionDefaults.DEFAULT_POINT_ALL_BUT_COMPLEX)) {
 			// add all non-complex default points
 			defaultGeos.add(getDefaults().getDefaultGeo(ConstructionDefaults.DEFAULT_POINT_FREE));
