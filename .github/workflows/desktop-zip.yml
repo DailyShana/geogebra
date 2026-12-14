@@ -141,12 +141,11 @@ jobs:
           $launcher = "$folder/GeoGebra.exe"
           if (-not (Test-Path "$folder/jre/bin/java.exe")) { throw 'Expected the bundled Java next to the launcher' }
           $startMenu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\GeoGebra 5 mod"
-          if (-not (Test-Path "$startMenu\GeoGebra 5.lnk")) { throw 'Expected the mod Start Menu shortcut' }
-          $shell = New-Object -ComObject Shell.Application
-          $shortcut = $shell.NameSpace($startMenu).ParseName('GeoGebra 5.lnk')
-          if ($null -eq $shortcut -or $shortcut.ExtendedProperty('System.AppUserModel.ID') -ne 'GeoGebra5mod') {
-            throw 'Expected the mod Start Menu shortcut and taskbar ID'
-          }
+          $shortcut = "$startMenu/GeoGebra 5.lnk"
+          if (-not (Test-Path $shortcut)) { throw "Missing Start Menu shortcut: $shortcut" }
+          $shortcutData = [System.Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($shortcut))
+          $appIdBytes = [System.Text.Encoding]::Latin1.GetString([System.Text.Encoding]::Unicode.GetBytes("GeoGebra5mod`0"))
+          if (-not $shortcutData.Contains($appIdBytes)) { throw "Missing GeoGebra5mod AppID in $shortcut" }
           $capabilities = 'HKLM:\Software\DailyShana\GeoGebra5mod\Capabilities\FileAssociations'
           $registered = Get-ItemPropertyValue 'HKLM:\Software\RegisteredApplications' 'GeoGebra5mod'
           if ($registered -ne 'Software\DailyShana\GeoGebra5mod\Capabilities') {
