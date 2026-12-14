@@ -49,6 +49,7 @@ import org.geogebra.common.jre.io.file.InputStreamZipFile;
 import org.geogebra.common.kernel.Construction;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroManager;
 import org.geogebra.common.kernel.algos.ChartStyle;
 import org.geogebra.common.kernel.geos.ChartStyleGeo;
 import org.geogebra.common.kernel.geos.GeoElement;
@@ -558,9 +559,8 @@ public abstract class MyXMLioJre extends MyXMLio {
 			return;
 		}
 
-		for (int i = 0; i < macros.size(); i++) {
+		for (Macro macro : MacroManager.withEmbeddedConstructions(macros)) {
 			// save all images in macro construction
-			Macro macro = macros.get(i);
 			writeConstructionImages(macro.getMacroConstruction(), zip, filePath);
 
 			// save macro icon

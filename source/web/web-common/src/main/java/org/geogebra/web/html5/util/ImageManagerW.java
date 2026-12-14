@@ -26,6 +26,7 @@ import org.geogebra.common.awt.MyImage;
 import org.geogebra.common.kernel.Construction;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroManager;
 import org.geogebra.common.kernel.geos.GProperty;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoImage;
@@ -498,7 +499,7 @@ public class ImageManagerW extends ImageManager {
 			return;
 		}
 
-		for (Macro macro : macros) {
+		for (Macro macro : MacroManager.withEmbeddedConstructions(macros)) {
 			// save all images in macro construction
 			// macro may contain images GGB-1865
 			writeConstructionImages(macro.getMacroConstruction(), "", archive);

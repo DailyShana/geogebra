@@ -1193,17 +1193,25 @@ public abstract class AlgoElement extends ConstructionElement implements Euclidi
 		int length = getInputLengthForCommandDescription();
 		List<String> arguments = new ArrayList<>(length);
 		if (length > 0) {
-			arguments.add(getInput(0).getLabel(tpl));
+			arguments.add(getDefinitionInput(0).getLabel(tpl));
 		}
 		for (int i = 1; i < length; ++i) {
 			StringBuilder argument = new StringBuilder();
-			appendCheckVector(argument, getInput(i), tpl);
+			appendCheckVector(argument, getDefinitionInput(i), tpl);
 			arguments.add(argument.toString());
 		}
 		return getCommandName(def, arguments, tpl, getLoc())
 				+ tpl.leftCommandBracket(kernel.getLocalization())
 				+ String.join(tpl.isForEditorParser() ? "," : ", ", arguments)
 				+ tpl.rightCommandBracket(kernel.getLocalization());
+	}
+
+	/**
+	 * @param index argument position
+	 * @return argument used for the displayed definition
+	 */
+	protected GeoElementND getDefinitionInput(int index) {
+		return getInput(index);
 	}
 
 	private String getIntegralLaTeXDefinition(StringTemplate tpl) {
@@ -1452,6 +1460,7 @@ public abstract class AlgoElement extends ConstructionElement implements Euclidi
 				sb.attr("var", varStr);
 			}
 		}
+		appendCommandAttributes(sb);
 		sb.endTag();
 		if (getInputLength() > 0
 				&& getInput(0) instanceof CasEvaluableFunction
@@ -1490,6 +1499,13 @@ public abstract class AlgoElement extends ConstructionElement implements Euclidi
 		}
 
 		sb.closeTag("command");
+	}
+
+	/**
+	 * @param sb builder for the opening command tag
+	 */
+	protected void appendCommandAttributes(XMLStringBuilder sb) {
+		// default command format
 	}
 
 	/**

@@ -35,6 +35,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 import org.geogebra.common.GeoGebraConstants;
 import org.geogebra.common.annotation.VisibleForTesting;
@@ -1662,7 +1663,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 			int max,
 			boolean addMore,
 			ArrayList<? extends GeoElementND> list,
-			TestGeo geoClass,
+			Predicate<Object> geoClass,
 			boolean selPreview) {
 		if (selPreview) {
 			return addToHighlightedList(list, hits.getHits(geoClass, handleAddSelectedArrayList), max);

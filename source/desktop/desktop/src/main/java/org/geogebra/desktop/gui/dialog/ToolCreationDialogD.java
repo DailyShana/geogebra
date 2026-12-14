@@ -23,6 +23,7 @@ import java.awt.FlowLayout;
 import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.TreeSet;
 
 import javax.swing.BorderFactory;
@@ -47,6 +48,8 @@ import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.io.XMLStringBuilder;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroException;
+import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.NameDescriptionComparator;
 import org.geogebra.common.kernel.StringTemplate;
 import org.geogebra.common.kernel.geos.GeoElement;
@@ -72,6 +75,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	protected JTabbedPane tabbedPane;
 
 	private ToolNameIconPanelD namePanel;
+	private JButton addSignatureButton;
 
 	private OutputListModel outputList;
 	private InputListModel inputList;
@@ -253,6 +257,39 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		dispose();
 	}
 
+	private List<Macro> signatureTargets() {
+		if (newTool == null || !app.getKernel().hasMacros()) {
+			return List.of();
+		}
+		MacroSignature signature = newTool.getSignatures().get(0);
+		return app.getKernel().getAllMacros().stream()
+				.filter(tool -> tool.getInputTypes().length == signature.size()
+						&& tool.getSignatures().stream().noneMatch(signature::hasSameTypes))
+				.toList();
+	}
+
+	private void addAsSignature() {
+		List<Macro> targets = signatureTargets();
+		JComboBox<String> choice = new JComboBox<>(targets.stream()
+				.map(Macro::getToolOrCommandName).toArray(String[]::new));
+		if (targets.isEmpty() || JOptionPane.showConfirmDialog(this, choice,
+				loc.getMenu("Tool.AddAsSignature"), JOptionPane.OK_CANCEL_OPTION)
+				!= JOptionPane.OK_OPTION) {
+			return;
+		}
+		try {
+			Macro target = targets.get(choice.getSelectedIndex());
+			if (target.addSignature(newTool, toGeoElements(inputList), toGeoElements(outputList))) {
+				app.setUnsaved();
+				app.updateStyleBars();
+				setVisible(false);
+				dispose();
+			}
+		} catch (MacroException ex) {
+			app.showError(Errors.ToolCreationFailed, ex.getMessage());
+		}
+	}
+
 	/**
 	 * Overwrites a macro with current value of newTool
 	 * @param macro macro to overwrite
@@ -275,14 +312,15 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		}
 		Kernel kernel = macro.getKernel();
 		AppD appToSave = (AppD) kernel.getApplication();
-		boolean compatible = newTool.getNeededTypesString().equals(macro.getNeededTypesString());
+		boolean compatible = newTool.getNeededTypesString().equals(macro.getNeededTypesString())
+				&& newTool.getMacroOutput().length == macro.getMacroOutput().length;
 		for (int i = 0; compatible && i < macro.getMacroOutput().length; i++) {
 			compatible = compatible
 					&& macro.getMacroOutput()[i].getClass().equals(newTool.getMacroOutput()[i].getClass());
 		}
 		if (compatible) {
 			XMLStringBuilder sb = new XMLStringBuilder();
-			newTool.getXML(sb);
+			newTool.getXML(sb, macro);
 			if (app.getEditMacro() != null) {
 				kernel.removeMacro(app.getEditMacro());
 			} else {
@@ -431,7 +469,14 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 
 			// name & icon
 			namePanel = new ToolNameIconPanelD(app, false);
-			tabbedPane.addTab(loc.getMenu("NameIcon"), null, namePanel, null);
+			JPanel nameAndIcon = new JPanel(new BorderLayout());
+			nameAndIcon.add(namePanel, BorderLayout.CENTER);
+			addSignatureButton = new JButton(loc.getMenu("Tool.AddAsSignature"));
+			addSignatureButton.addActionListener(event -> addAsSignature());
+			JPanel signaturePanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+			signaturePanel.add(addSignatureButton);
+			nameAndIcon.add(signaturePanel, BorderLayout.SOUTH);
+			tabbedPane.addTab(loc.getMenu("NameIcon"), null, nameAndIcon, null);
 
 			app.setComponentOrientation(this);
 
@@ -525,6 +570,8 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 					if (createTool()) {
 						btNext.setText(loc.getMenu("Finish"));
 						btNext.setEnabled(inputList.size() > 0 && outputList.size() > 0);
+						addSignatureButton.setVisible(app.getEditMacro() == null
+								&& !signatureTargets().isEmpty());
 						namePanel.requestFocus();
 					}
 					break;

@@ -18,6 +18,7 @@ package org.geogebra.common.plugin;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
 import java.util.function.Consumer;
@@ -48,6 +49,8 @@ import org.geogebra.common.kernel.Construction;
 import org.geogebra.common.kernel.GeoGebraCasInterface;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.LinearEquationRepresentable;
+import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroManager;
 import org.geogebra.common.kernel.QuadraticEquationRepresentable;
 import org.geogebra.common.kernel.StringTemplate;
 import org.geogebra.common.kernel.algos.AlgoElement;
@@ -164,10 +167,19 @@ public abstract class GgbAPI implements JavaScriptAPI {
 	 */
 	@Override
 	public synchronized void evalXML(String xmlString) {
+		evalXML(xmlString, List.of());
+	}
+
+	/**
+	 * @param xmlString construction elements to insert
+	 * @param tools custom tools used in those elements
+	 */
+	public synchronized void evalXML(String xmlString, List<Macro> tools) {
 		getApplication().getActiveEuclidianView().saveInlines();
 		XMLStringBuilder stringBuilder = new XMLStringBuilder();
 		MyXMLio.addXMLHeader(stringBuilder);
 		MyXMLio.addGeoGebraHeader(stringBuilder, false, null, app);
+		MacroManager.getMacroXML(tools, stringBuilder);
 		stringBuilder.startOpeningTag("construction", 0).endTag();
 		stringBuilder
 				.append(new XMLStringBuilder(new StringBuilder(xmlString)))

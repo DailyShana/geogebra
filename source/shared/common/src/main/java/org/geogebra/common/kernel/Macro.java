@@ -17,10 +17,11 @@
 package org.geogebra.common.kernel;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Arrays;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -29,6 +30,7 @@ import org.geogebra.common.GeoGebraConstants;
 import org.geogebra.common.io.XMLParseException;
 import org.geogebra.common.io.XMLStringBuilder;
 import org.geogebra.common.kernel.algos.AlgoElement;
+import org.geogebra.common.kernel.algos.AlgoMacro;
 import org.geogebra.common.kernel.algos.AlgoMacroInterface;
 import org.geogebra.common.kernel.algos.ConstructionElement;
 import org.geogebra.common.kernel.geos.GeoElement;
@@ -36,7 +38,6 @@ import org.geogebra.common.kernel.geos.GeoVector;
 import org.geogebra.common.kernel.geos.TestGeo;
 import org.geogebra.common.kernel.kernelND.GeoPointND;
 import org.geogebra.common.main.MyError;
-import org.geogebra.common.util.StringUtil;
 import org.geogebra.common.util.debug.Log;
 
 /**
@@ -62,10 +63,18 @@ public class Macro {
 	private String[] macroInputLabels;
 	private String[] macroOutputLabels;
 	private TestGeo[] inputTypes;
+	private MacroSignature primarySignature;
+	private final List<MacroSignature> additionalSignatures = new ArrayList<>();
+	private final Map<Integer, Branch> branches = new LinkedHashMap<>();
+	private Macro owner;
+	private int branchId;
 	private Integer viewId = null;
 	private LinkedList<AlgoElement> usingAlgos = new LinkedList<>();
 	private boolean copyCaptions;
 	private boolean useDefaultOutputStyle;
+
+	private record Branch(Macro implementation, String xml) {
+	}
 
 	/**
 	 * Creates a new macro using the given input and output GeoElements.
@@ -185,6 +194,7 @@ public class Macro {
 		for (int i = 0; i < macroInput.length; i++) {
 			inputTypes[i] = TestGeo.getSpecificTest(macroInput[i]);
 		}
+		primarySignature = MacroSignature.primary(this);
 
 		// after initing we turn global variable lookup on again,
 		// so we can use for example functions with parameters in macros too.
@@ -531,43 +541,19 @@ public class Macro {
 	 * @throws MacroException if the construction cannot be copied
 	 */
 	public Macro copyForPreview() throws MacroException {
-		return copyForPreview(new HashMap<>(), new HashSet<>());
+		return kernel.newMacroKernel().loadLocalMacros(snapshotXML(), true);
 	}
 
-	private Macro copyForPreview(Map<String, Macro> copies, Set<String> loading)
-			throws MacroException {
-		String name = StringUtil.toLowerCaseUS(cmdName);
-		if (copies.containsKey(name)) {
-			return copies.get(name);
-		}
-		if (!loading.add(name)) {
-			throw new MacroException("Circular tool dependency: " + cmdName);
-		}
-		var dependencies = getUsedMacros();
-		if (dependencies != null) {
-			for (Macro dependency : dependencies) {
-				dependency.copyForPreview(copies, loading);
-			}
-		}
-
+	private String snapshotXML() {
 		XMLStringBuilder xml = new XMLStringBuilder();
 		xml.appendXMLHeader();
 		xml.startOpeningTag("geogebra", 0)
 				.attrRaw("format", GeoGebraConstants.XML_FILE_FORMAT).endTag();
-		xml.append(macroConsXML);
+		MacroManager.withDependencies(getUsedMacros()).forEach(tool -> tool.getXML(xml));
+		// Copy the selected construction. Other signatures of the template are unrelated.
+		getXML(xml, null);
 		xml.closeTag("geogebra");
-		Macro copy = new Macro(kernel, cmdName);
-		MacroKernel previewKernel = kernel.newMacroKernel();
-		previewKernel.setPreviewMacros(copies);
-		copy.initMacro(createMacroConstruction(previewKernel, xml.toString()),
-				macroInputLabels, macroOutputLabels);
-		copy.setCopyCaptionsAndVisibility(copyCaptions);
-		// The preview can only read its copied construction and the explicit inputs.
-		previewKernel.setGlobalVariableLookup(false);
-		previewKernel.setSilentMode(true);
-		copies.put(name, copy);
-		loading.remove(name);
-		return copy;
+		return xml.toString();
 	}
 
 	/**
@@ -617,6 +603,128 @@ public class Macro {
 	 */
 	public final TestGeo[] getInputTypes() {
 		return inputTypes;
+	}
+
+	/** @return the original signature followed by the alternatives in their configured order */
+	public List<MacroSignature> getSignatures() {
+		List<MacroSignature> signatures = new ArrayList<>(additionalSignatures.size() + 1);
+		signatures.add(primarySignature);
+		signatures.addAll(additionalSignatures);
+		return signatures;
+	}
+
+	public List<MacroSignature> getAdditionalSignatures() {
+		return List.copyOf(additionalSignatures);
+	}
+
+	/**
+	 * @param signature another construction or input ordering
+	 * @return whether the input sequence is valid and distinct
+	 * @throws MacroException if the construction cannot be copied
+	 */
+	public boolean addSignature(MacroSignature signature) throws MacroException {
+		if (signature.size() != primarySignature.size()
+				|| getSignatures().stream().anyMatch(signature::hasSameTypes)) {
+			return false;
+		}
+		Macro template = signature.getTool();
+		if (template.getOwner() != this) {
+			int id = branches.size() + 1;
+			while (branches.containsKey(id)) {
+				id++;
+			}
+			Branch branch = loadBranch(id, template.snapshotXML());
+			signature = signature.withTool(branch.implementation());
+			branches.put(id, branch);
+		}
+		additionalSignatures.add(signature);
+		return true;
+	}
+
+	/**
+	 * @param draft unregistered tool construction from the creation dialog
+	 * @param inputs selected construction inputs in the new selection order
+	 * @param outputs selected construction outputs
+	 * @return whether the signature was added
+	 * @throws MacroException if the construction cannot be copied
+	 */
+	public boolean addSignature(Macro draft, GeoElement[] inputs, GeoElement[] outputs)
+			throws MacroException {
+		if (outputs.length > 0 && outputs[0].getParentAlgorithm() instanceof AlgoMacro invocation
+				&& invocation.getMacro().getOwner() == this
+				&& Arrays.equals(invocation.getOutput(), outputs)
+				&& invocation.getInputLength() == inputs.length) {
+			List<GeoElement> originalInputs = Arrays.asList(invocation.getInput());
+			int[] order = Arrays.stream(inputs).mapToInt(originalInputs::indexOf).toArray();
+			if (Arrays.stream(order).allMatch(slot -> slot >= 0)
+					&& Arrays.stream(order).distinct().count() == order.length) {
+				return addSignature(new MacroSignature(invocation.getMacro(), order));
+			}
+		}
+		return addSignature(draft.primarySignature);
+	}
+
+	public void removeSignature(MacroSignature signature) {
+		// Keep branches addressed by saved constructions and undo states.
+		additionalSignatures.remove(signature);
+	}
+
+	/**
+	 * @param id private branch identifier from the file
+	 * @param xml standalone snapshot of the construction and its dependencies
+	 * @throws MacroException if the snapshot cannot be read
+	 */
+	public void readBranch(int id, String xml) throws MacroException {
+		if (id <= 0 || branches.containsKey(id)) {
+			throw new IllegalArgumentException("Invalid tool branch: " + id);
+		}
+		branches.put(id, loadBranch(id, xml));
+	}
+
+	private Branch loadBranch(int id, String xml) throws MacroException {
+		Macro implementation = kernel.newMacroKernel().loadLocalMacros(xml, false);
+		implementation.owner = this;
+		implementation.branchId = id;
+		return new Branch(implementation, xml);
+	}
+
+	/** @return the public tool that owns this construction */
+	public Macro getOwner() {
+		return owner == null ? this : owner;
+	}
+
+	/** @return the branch identifier, or zero for the primary construction */
+	public int getBranchId() {
+		return branchId;
+	}
+
+	/**
+	 * @param id branch identifier, or zero for the primary construction
+	 * @return the corresponding construction, or null if the branch is missing
+	 */
+	public Macro getBranch(int id) {
+		Branch branch = branches.get(id);
+		return id == 0 ? this : branch == null ? null : branch.implementation();
+	}
+
+	/**
+	 * @param index argument position in the displayed definition
+	 * @return corresponding construction input slot
+	 */
+	public int getCommandInputSlot(int index) {
+		if (owner != null) {
+			for (MacroSignature signature : owner.additionalSignatures) {
+				if (signature.getTool() == this) {
+					return signature.slot(index);
+				}
+			}
+		}
+		return index;
+	}
+
+	/** @return private constructions saved with this tool */
+	public List<Macro> getBranches() {
+		return branches.values().stream().map(Branch::implementation).toList();
 	}
 
 	/**
@@ -771,6 +879,9 @@ public class Macro {
 			sb.append('>');
 		}
 		sb.append(" )");
+		for (MacroSignature signature : additionalSignatures) {
+			sb.append('\n').append(cmdName).append(signature.describe());
+		}
 
 		return sb.toString();
 	}
@@ -783,6 +894,16 @@ public class Macro {
 	 *            StringBuilder for adding the macro representation
 	 */
 	public void getXML(XMLStringBuilder sb) {
+		getXML(sb, this);
+	}
+
+	/**
+	 * Writes a primary construction together with the signatures of the tool it replaces.
+	 * @param sb XML string builder
+	 * @param signatureSource tool whose signature configuration to save, or null for
+	 *        a standalone construction
+	 */
+	public void getXML(XMLStringBuilder sb, Macro signatureSource) {
 		sb.startOpeningTag("macro", 0)
 				.attr("cmdName", cmdName)
 				.attr("toolName", toolName)
@@ -795,6 +916,17 @@ public class Macro {
 			sb.attr("viewId", viewId);
 		}
 		sb.endTag();
+
+		if (signatureSource != null) {
+			signatureSource.branches.forEach((id, branch) ->
+					sb.startTag("macroBranch").attr("id", id.intValue())
+					.attr("xml", branch.xml()).endTag());
+			for (MacroSignature signature : signatureSource.additionalSignatures) {
+				sb.startTag("macroSignature")
+						.attr("branch", signature.getTool().getBranchId())
+						.attr("order", signature.getOrder()).endTag();
+			}
+		}
 
 		// add input labels
 		sb.startTag("macroInput");
@@ -922,6 +1054,14 @@ public class Macro {
 			if (macroOutput[i].getGeoClassType() != first.getGeoClassType()
 					|| defaults.getMacroOutputStyle(macroOutput[i]) != style) {
 				return null;
+			}
+		}
+		for (MacroSignature signature : additionalSignatures) {
+			for (GeoElement output : signature.getTool().getMacroOutput()) {
+				if (output.getGeoClassType() != first.getGeoClassType()
+						|| defaults.getMacroOutputStyle(output) != style) {
+					return null;
+				}
 			}
 		}
 		return style;

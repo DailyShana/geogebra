@@ -43,7 +43,9 @@ import org.geogebra.common.kernel.Construction;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.KernelCAS;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroException;
 import org.geogebra.common.kernel.MacroKernel;
+import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.PathRegionHandling;
 import org.geogebra.common.kernel.QuadraticEquationRepresentable;
 import org.geogebra.common.kernel.SetRandomValue;
@@ -156,6 +158,16 @@ public class MyXMLHandler implements DocHandler {
 
 	private String[] macroInputLabels;
 	private String[] macroOutputLabels;
+	private String importedMacroName;
+	private final Map<String, Macro> importedMacros = new HashMap<>();
+	private final ArrayList<SavedSignature> legacySignatures = new ArrayList<>();
+	private final ArrayList<BranchSignature> branchSignatures = new ArrayList<>();
+
+	private record SavedSignature(Macro owner, String toolName, String order) {
+	}
+
+	private record BranchSignature(int id, String order) {
+	}
 	private GeoElementND[] cmdOutput;
 	private boolean startAnimation;
 
@@ -253,6 +265,9 @@ public class MyXMLHandler implements DocHandler {
 
 		if (start) {
 			consStep = -2;
+			importedMacros.clear();
+			legacySignatures.clear();
+			branchSignatures.clear();
 		}
 
 		mode = MODE_INVALID;
@@ -304,6 +319,17 @@ public class MyXMLHandler implements DocHandler {
 
 	@Override
 	public final void endDocument() throws XMLParseException {
+		for (SavedSignature saved : legacySignatures) {
+			Macro target = resolveMacro(saved.toolName());
+			if (target != null) {
+				try {
+					saved.owner().addSignature(MacroSignature.parse(target, saved.order()));
+				} catch (MacroException | IllegalArgumentException e) {
+					Log.debug(e);
+					errors.add("Could not load tool signature: " + saved.toolName());
+				}
+			}
+		}
 		if (!errors.isEmpty()) {
 			StringBuilder sb = new StringBuilder();
 			for (String error : errors) {
@@ -724,11 +750,34 @@ public class MyXMLHandler implements DocHandler {
 			macroInputLabels = getAttributeStrings(attrs);
 		} else if ("macroOutput".equals(eName)) {
 			macroOutputLabels = getAttributeStrings(attrs);
+		} else if ("macroBranch".equals(eName)) {
+			try {
+				macro.readBranch(Integer.parseInt(attrs.get("id")), attrs.get("xml"));
+			} catch (MacroException | IllegalArgumentException e) {
+				Log.debug(e);
+				errors.add("Could not load tool construction: " + macro.getCommandName());
+			}
+		} else if ("macroSignature".equals(eName)) {
+			readMacroSignature(attrs);
 		} else if ("construction".equals(eName)) {
 			mode = MODE_CONSTRUCTION;
 			handleConstruction(attrs);
 		} else {
 			Log.error("unknown tag in <macro>: " + eName);
+		}
+	}
+
+	private void readMacroSignature(Map<String, String> attrs) {
+		String order = attrs.get("order");
+		String branch = attrs.get("branch");
+		if (branch != null && order != null) {
+			try {
+				branchSignatures.add(new BranchSignature(Integer.parseInt(branch), order));
+			} catch (NumberFormatException e) {
+				errors.add("Invalid tool branch: " + branch);
+			}
+		} else if (attrs.containsKey("tool") && order != null) {
+			legacySignatures.add(new SavedSignature(macro, attrs.get("tool"), order));
 		}
 	}
 
@@ -2516,6 +2565,7 @@ public class MyXMLHandler implements DocHandler {
 
 			// create macro and a kernel for it
 			macro = new Macro(kernel, myCmdName);
+			importedMacroName = StringUtil.toLowerCaseUS(cmdName);
 			String toolName = attrs.get("toolName");
 			macro.setToolName(toolName);
 			boolean copyCaptions = parseBoolean(attrs.get("copyCaptions"));
@@ -2552,6 +2602,20 @@ public class MyXMLHandler implements DocHandler {
 	private void endMacro() {
 		// cons now holds a reference to the macroConstruction
 		macro.initMacro(cons, macroInputLabels, macroOutputLabels);
+		for (BranchSignature signature : branchSignatures) {
+			Macro branch = macro.getBranch(signature.id());
+			try {
+				if (branch == null
+						|| !macro.addSignature(MacroSignature.parse(branch, signature.order()))) {
+					errors.add("Invalid signature for tool: " + macro.getCommandName());
+				}
+			} catch (MacroException | IllegalArgumentException e) {
+				Log.debug(e);
+				errors.add("Invalid signature for tool: " + macro.getCommandName());
+			}
+		}
+		branchSignatures.clear();
+		importedMacros.put(importedMacroName, macro);
 		// ad the newly built macro to the kernel
 		origKernel.addMacro(macro);
 		// update construction resets the nearto relations in macro, so "outer
@@ -3165,10 +3229,29 @@ public class MyXMLHandler implements DocHandler {
 		}
 		if (name != null) {
 			command = new Command(kernel, name, false); // do not translate name
+			String branch = attrs.get("macroBranch");
+			Macro tool = resolveMacro(name);
+			if (branch != null) {
+				try {
+					tool = tool == null ? null : tool.getBranch(Integer.parseInt(branch));
+				} catch (NumberFormatException e) {
+					tool = null;
+				}
+				if (tool == null) {
+					errors.add("Unknown tool construction: " + name + " (" + branch + ")");
+					return null;
+				}
+			}
+			command.setMacro(tool);
 		} else {
 			errors.add("name missing in <command>");
 		}
 		return command;
+	}
+
+	private Macro resolveMacro(String name) {
+		Macro imported = importedMacros.get(StringUtil.toLowerCaseUS(name));
+		return imported == null ? kernel.getMacro(name) : imported;
 	}
 
 	private void startCommandElement(String eName, Map<String, String> attrs) {

@@ -16,8 +16,11 @@
 
 package org.geogebra.common.kernel.commands;
 
+import java.util.Arrays;
+
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.arithmetic.Command;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoPolygon;
@@ -79,6 +82,13 @@ public class MacroProcessor extends CommandProcessor {
 			}
 		}
 
+		for (MacroSignature signature : macro.getSignatures()) {
+			if (signature.size() == arg.length && signature.matches(Arrays.asList(arg))) {
+				return kernel.useMacro(c.getLabels(), signature.getTool(),
+						signature.orderedInputs(arg), macro.usesDefaultOutputStyle());
+			}
+		}
+
 		// check whether the types of the arguments are ok for our macro
 		for (int i = 0; i < macroInputTypes.length; i++) {
 			if (!macroInputTypes[i].test(arg[i])) {
@@ -96,7 +106,6 @@ public class MacroProcessor extends CommandProcessor {
 			}
 		}
 
-		// if we get here we have the right arguments for our macro
-		return kernel.useMacro(c.getLabels(), macro, arg);
+		throw new MyError(loc, macro.toString());
 	}
 }

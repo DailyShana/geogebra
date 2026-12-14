@@ -27,7 +27,7 @@ import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.kernelND.GeoDirectionND;
 import org.geogebra.common.kernel.kernelND.GeoPlaneND;
 import org.geogebra.common.main.MyError;
-import org.geogebra.common.util.StringUtil;
+import org.geogebra.common.main.error.ErrorHelper;
 import org.jspecify.annotations.NonNull;
 
 /**
@@ -37,7 +37,7 @@ public class MacroKernel extends Kernel {
 
 	private final @NonNull Kernel parentKernel;
 	private final @NonNull MacroConstruction macroCons;
-	private Map<String, Macro> previewMacros;
+	private MacroManager localMacros;
 
 	/**
 	 * Creates new kernel for macro
@@ -158,15 +158,33 @@ public class MacroKernel extends Kernel {
 	 */
 	@Override
 	public void addMacro(Macro macro) {
-		if (previewMacros == null) {
+		if (localMacros == null) {
 			parentKernel.addMacro(macro);
 		} else {
-			previewMacros.put(StringUtil.toLowerCaseUS(macro.getCommandName()), macro);
+			localMacros.addMacro(macro);
 		}
 	}
 
-	void setPreviewMacros(Map<String, Macro> previewMacros) {
-		this.previewMacros = previewMacros;
+	Macro loadLocalMacros(String xml, boolean preview) throws MacroException {
+		localMacros = new MacroManager();
+		var reader = macroCons.getXMLio();
+		reader.setErrorHandler(ErrorHelper.silent());
+		try {
+			reader.processXMLString(xml, false, false, false, false);
+		} catch (XMLParseException | MyError | RuntimeException error) {
+			throw new MacroException(error.getMessage(), error);
+		}
+		if (reader.hasErrors() || localMacros.getMacroNumber() == 0) {
+			throw new MacroException("Invalid tool construction");
+		}
+		if (preview) {
+			for (Macro tool : MacroManager.withEmbeddedConstructions(localMacros.getAllMacros())) {
+				MacroKernel scope = (MacroKernel) tool.getMacroKernel();
+				scope.setGlobalVariableLookup(false);
+				scope.setSilentMode(true);
+			}
+		}
+		return localMacros.getMacro(localMacros.getMacroNumber() - 1);
 	}
 
 	/**
@@ -175,8 +193,7 @@ public class MacroKernel extends Kernel {
 	 */
 	@Override
 	public Macro getMacro(String name) {
-		return previewMacros == null ? parentKernel.getMacro(name)
-				: previewMacros.get(StringUtil.toLowerCaseUS(name));
+		return localMacros == null ? parentKernel.getMacro(name) : localMacros.getMacro(name);
 	}
 
 	// //////////////////////////////////////

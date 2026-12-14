@@ -1,0 +1,130 @@
+/*
+ * GeoGebra - Dynamic Mathematics for Everyone
+ * Copyright (c) GeoGebra GmbH, Altenbergerstr. 69, 4040 Linz, Austria
+ * https://www.geogebra.org
+ *
+ * This file is licensed by GeoGebra GmbH under the EUPL 1.2 licence and
+ * may be used under the EUPL 1.2 in compatible projects (see Article 5
+ * and the Appendix of EUPL 1.2 for details).
+ * You may obtain a copy of the licence at:
+ * https://interoperable-europe.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * Note: The overall GeoGebra software package is free to use for
+ * non-commercial purposes only.
+ * See https://www.geogebra.org/license for full licensing details
+ */
+
+package org.geogebra.common.kernel;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.StringJoiner;
+import java.util.stream.IntStream;
+
+import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.TestGeo;
+
+/** A sequence of input types and its mapping to a construction's inputs. */
+public final class MacroSignature {
+	private final Macro tool;
+	private final int[] order;
+
+	/**
+	 * @param tool tool executing this signature
+	 * @param order input slots corresponding to successive selections, zero based
+	 */
+	public MacroSignature(Macro tool, int... order) {
+		this.tool = tool;
+		this.order = order.clone();
+		boolean[] used = new boolean[tool.getInputTypes().length];
+		if (order.length != used.length) {
+			throw new IllegalArgumentException("Input count");
+		}
+		for (int slot : order) {
+			if (slot < 0 || slot >= used.length || used[slot]) {
+				throw new IllegalArgumentException("Input order");
+			}
+			used[slot] = true;
+		}
+	}
+
+	/**
+	 * @param tool tool executing the signature
+	 * @param order one-based comma-separated input slots
+	 * @return parsed signature
+	 */
+	public static MacroSignature parse(Macro tool, String order) {
+		return new MacroSignature(tool, Arrays.stream(order.split(",", -1))
+				.mapToInt(slot -> Integer.parseInt(slot.trim()) - 1).toArray());
+	}
+
+	static MacroSignature primary(Macro tool) {
+		return new MacroSignature(tool, IntStream.range(0, tool.getInputTypes().length).toArray());
+	}
+
+	public Macro getTool() {
+		return tool;
+	}
+
+	MacroSignature withTool(Macro implementation) {
+		return new MacroSignature(implementation, order);
+	}
+
+	public int size() {
+		return order.length;
+	}
+
+	public int slot(int index) {
+		return order[index];
+	}
+
+	public TestGeo type(int index) {
+		return tool.getInputTypes()[slot(index)];
+	}
+
+	/** @return whether the selected objects can start this signature */
+	public boolean matches(List<GeoElement> selected) {
+		if (selected.size() > size()) {
+			return false;
+		}
+		for (int i = 0; i < selected.size(); i++) {
+			if (!type(i).test(selected.get(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** @return objects in the construction's input order */
+	public GeoElement[] orderedInputs(GeoElement[] selected) {
+		GeoElement[] inputs = new GeoElement[size()];
+		for (int i = 0; i < size(); i++) {
+			inputs[slot(i)] = selected[i];
+		}
+		return inputs;
+	}
+
+	public boolean hasSameTypes(MacroSignature other) {
+		return size() == other.size()
+				&& IntStream.range(0, size()).allMatch(i -> type(i) == other.type(i));
+	}
+
+	public String getOrder() {
+		StringJoiner slots = new StringJoiner(",");
+		for (int slot : order) {
+			slots.add(Integer.toString(slot + 1));
+		}
+		return slots.toString();
+	}
+
+	public String describe() {
+		StringJoiner types = new StringJoiner(", ", "(", ")");
+		for (int i = 0; i < size(); i++) {
+			GeoElement sample = tool.getMacroInput()[slot(i)];
+			types.add(type(i) == TestGeo.GEOCONIC
+					? tool.getKernel().getLocalization().getMenu("Type.Conic")
+					: sample.translatedTypeString());
+		}
+		return types.toString();
+	}
+}

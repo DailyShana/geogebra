@@ -18,7 +18,9 @@ package org.geogebra.common.kernel;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.geogebra.common.io.XMLStringBuilder;
 import org.geogebra.common.util.StringUtil;
@@ -167,13 +169,61 @@ public class MacroManager {
 	 * @param builder XML string builder
 	 */
 	public static void getMacroXML(List<Macro> macros, XMLStringBuilder builder) {
-		if (macros == null) {
+		List<Macro> withDependencies = withDependencies(macros);
+		// A complete tool list also defines toolbar mode IDs.
+		List<Macro> definitions = macros != null && macros.size() == withDependencies.size()
+				&& macros.containsAll(withDependencies) ? macros : withDependencies;
+		for (Macro macro : definitions) {
+			macro.getXML(builder);
+		}
+	}
+
+	/**
+	 * @param macros public tools to export
+	 * @return public tools with any called tools listed before their callers
+	 */
+	public static ArrayList<Macro> withDependencies(List<Macro> macros) {
+		Set<Macro> all = new LinkedHashSet<>();
+		Set<Macro> visited = new LinkedHashSet<>();
+		if (macros != null) {
+			for (Macro macro : macros) {
+				if (macro != null) {
+					addDependencies(macro.getOwner(), all, visited);
+				}
+			}
+		}
+		return new ArrayList<>(all);
+	}
+
+	private static void addDependencies(Macro macro, Set<Macro> all, Set<Macro> visited) {
+		if (!visited.add(macro)) {
 			return;
 		}
-		// save selected macros
-		for (Macro macro : macros) {
-			if (macro != null) {
-				macro.getXML(builder);
+		if (macro.getUsedMacros() != null) {
+			for (Macro used : macro.getUsedMacros()) {
+				addDependencies(used, all, visited);
+			}
+		}
+		all.add(macro);
+	}
+
+	/**
+	 * @param macros public tools being written to an archive
+	 * @return all constructions whose images are needed in the archive
+	 */
+	public static Set<Macro> withEmbeddedConstructions(List<Macro> macros) {
+		Set<Macro> all = new LinkedHashSet<>();
+		if (macros != null) {
+			macros.forEach(macro -> addEmbeddedConstructions(macro.getOwner(), all));
+		}
+		return all;
+	}
+
+	private static void addEmbeddedConstructions(Macro macro, Set<Macro> all) {
+		if (all.add(macro)) {
+			macro.getBranches().forEach(branch -> addEmbeddedConstructions(branch, all));
+			if (macro.getUsedMacros() != null) {
+				macro.getUsedMacros().forEach(used -> addEmbeddedConstructions(used, all));
 			}
 		}
 	}

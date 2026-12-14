@@ -460,30 +460,11 @@ public class CopyPasteD extends CopyPaste {
 			}
 			createdGeos = handleLabels(app, copiedXMLLabelsForSameWindow, duplicateLabels, putdown);
 		} else {
-			// here the possible macros should be copied as well,
-			// in case we should copy any macros
-			if (!copiedMacros.isEmpty()) {
-				// now we have to copy the macros from ad to app
-				// in order to make some advanced constructions work
-				// as it was hard to copy macro classes, let's use
-				// strings, but how to load them into the application?
-				try {
-					// app.getXMLio().processXMLString(copySource.getApplication().getMacroXML(),
-					// false, true);
-
-					// alternative solution
-					app.addMacroXML(copySource
-							.getApplication()
-							.getXMLio()
-							.getFullMacroXML(new ArrayList<>(copiedMacros)));
-				} catch (Exception ex) {
-					Log.debug("Could not load any macros at \"Paste from XML\"");
-					Log.debug(ex);
-				}
-			}
-
 			EuclidianViewInterfaceCommon ev = app.getActiveEuclidianView();
-			app.getGgbApi().evalXML(copiedXML.toString());
+			List<Macro> importedTools = copiedMacros.stream().map(Macro::getOwner).distinct()
+					.filter(tool -> app.getKernel().getMacro(tool.getCommandName()) != tool)
+					.toList();
+			app.getGgbApi().evalXML(copiedXML.toString(), importedTools);
 			app.getKernel().getConstruction().updateConstruction(false);
 			if (ev == app.getEuclidianView1()) {
 				app.setActiveView(App.VIEW_EUCLIDIAN);

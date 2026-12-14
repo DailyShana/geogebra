@@ -17,13 +17,14 @@
 package org.geogebra.common.gui.dialog;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
-import java.util.LinkedHashSet;
 import java.util.List;
 
 import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroManager;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.main.App;
 import org.geogebra.common.main.Localization;
@@ -162,22 +163,6 @@ public class ToolManagerDialogModel {
 	 */
 	public ArrayList<Macro> getAllTools(Macro[] sel) {
 
-		// we need to save all selected tools and all tools
-		// that are used by the selected tools
-		LinkedHashSet<Macro> tools = new LinkedHashSet<>();
-		for (int i = 0; i < sel.length; i++) {
-			Macro macro = sel[i];
-			ArrayList<Macro> macros = macro.getUsedMacros();
-			if (macros != null) {
-				tools.addAll(macros);
-			}
-			tools.add(macro);
-		}
-
-		// create Macro array list from tools set
-		ArrayList<Macro> macros = new ArrayList<>(tools.size());
-		macros.addAll(tools);
-
-		return macros;
+		return MacroManager.withDependencies(Arrays.asList(sel));
 	}
 }

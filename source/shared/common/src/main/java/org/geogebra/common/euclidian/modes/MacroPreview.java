@@ -17,6 +17,7 @@
 package org.geogebra.common.euclidian.modes;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.geogebra.common.awt.GGraphics2D;
@@ -26,6 +27,7 @@ import org.geogebra.common.euclidian.Previewable;
 import org.geogebra.common.kernel.CircularDefinitionException;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroException;
+import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.geos.GeoVector;
@@ -40,7 +42,8 @@ public final class MacroPreview implements Previewable {
 	private final List<Drawable> drawables = new ArrayList<>();
 	private Macro preview;
 	private boolean readyToDraw;
-	private boolean failed;
+	private Macro source;
+	private Macro failedSource;
 
 	MacroPreview(EuclidianView view, Macro tool, List<GeoElement> selected) {
 		this.view = view;
@@ -52,7 +55,31 @@ public final class MacroPreview implements Previewable {
 	 * @return whether the selected inputs are complete except for the final point
 	 */
 	public boolean isWaitingForPoint() {
-		return !failed && selected.size() == tool.getMacroInput().length - 1;
+		return previewSignature() != null;
+	}
+
+	static boolean canPreview(Macro tool) {
+		return tool.getSignatures().stream().anyMatch(MacroPreview::endsWithPoint);
+	}
+
+	private static boolean endsWithPoint(MacroSignature signature) {
+		return signature.size() > 0 && signature.getTool().getMacroInput()[
+				signature.slot(signature.size() - 1)] instanceof GeoPoint
+				&& Arrays.stream(signature.getTool().getMacroOutput())
+						.anyMatch(MacroPreview::isGeometry);
+	}
+
+	private MacroSignature previewSignature() {
+		if (selected.size() != tool.getInputTypes().length - 1) {
+			return null;
+		}
+		List<MacroSignature> candidates = tool.getSignatures().stream()
+				.filter(signature -> signature.matches(selected)).toList();
+		if (candidates.size() != 1) {
+			return null;
+		}
+		MacroSignature signature = candidates.get(0);
+		return endsWithPoint(signature) && signature.getTool() != failedSource ? signature : null;
 	}
 
 	@Override
@@ -65,22 +92,27 @@ public final class MacroPreview implements Previewable {
 	@Override
 	public void updateMousePos(double x, double y) {
 		readyToDraw = false;
-		if (!isWaitingForPoint()) {
+		MacroSignature signature = previewSignature();
+		if (signature == null) {
 			return;
 		}
+		Macro target = signature.getTool();
 		try {
-			if (preview == null) {
-				preview = tool.copyForPreview();
+			if (source != target) {
+				disposePreview();
+				preview = target.copyForPreview();
+				source = target;
 			}
 			GeoElement[] inputs = preview.getMacroInput();
 			for (int i = 0; i < selected.size(); i++) {
-				inputs[i].set(selected.get(i));
-				inputs[i].setRealLabel(selected.get(i).getLabelSimple());
-				if (inputs[i] instanceof GeoVector vector) {
+				GeoElement input = inputs[signature.slot(i)];
+				input.set(selected.get(i));
+				input.setRealLabel(selected.get(i).getLabelSimple());
+				if (input instanceof GeoVector vector) {
 					vector.setStartPoint(null);
 				}
 			}
-			((GeoPoint) inputs[inputs.length - 1]).setCoords(
+			((GeoPoint) inputs[signature.slot(selected.size())]).setCoords(
 					DoubleUtil.checkDecimalFraction(x), DoubleUtil.checkDecimalFraction(y), 1);
 			preview.getMacroConstruction().updateAllAlgorithms();
 			updateDrawables();
@@ -88,7 +120,7 @@ public final class MacroPreview implements Previewable {
 		} catch (MacroException | CircularDefinitionException | RuntimeException error) {
 			// A tool that cannot be previewed can still be used normally.
 			disposePreview();
-			failed = true;
+			failedSource = target;
 			Log.debug(error);
 		}
 	}
@@ -99,11 +131,11 @@ public final class MacroPreview implements Previewable {
 		for (int i = 0; i < outputs.length; i++) {
 			GeoElement output = outputs[i];
 			output.setLabelVisible(false);
-			if (output.isGeoAngle() && !tool.isCopyCaptionsAndVisibility()) {
+			if (output.isGeoAngle() && !source.isCopyCaptionsAndVisibility()) {
 				output.setEuclidianVisible(false);
 			}
 			if (tool.usesDefaultOutputStyle()) {
-				GeoElement preset = defaults.getMacroOutputStyle(tool.getMacroOutput()[i]);
+				GeoElement preset = defaults.getMacroOutputStyle(source.getMacroOutput()[i]);
 				if (preset != null) {
 					output.applyDrawingStyle(preset);
 				}
@@ -144,6 +176,7 @@ public final class MacroPreview implements Previewable {
 		readyToDraw = false;
 		drawables.clear();
 		preview = null;
+		source = null;
 	}
 
 	@Override

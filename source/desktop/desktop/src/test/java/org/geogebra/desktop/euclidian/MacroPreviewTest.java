@@ -36,6 +36,7 @@ import org.geogebra.common.euclidian.event.PointerEventType;
 import org.geogebra.common.jre.headless.AppCommon;
 import org.geogebra.common.kernel.ConstructionDefaults;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.ModeSetter;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoPoint;
@@ -53,13 +54,17 @@ class MacroPreviewTest extends BaseUnitTest {
 	}
 
 	@Test
-	void drawsAnIsolatedParallelLineWhileWaitingForTheLastPoint() throws Exception {
+	void previewsTheEmbeddedParallelLineWhileWaitingForTheLastPoint() throws Exception {
 		GeoElement line = add("g: y = 0");
 		GeoElement crossing = add("k: x = 0");
 		GeoElement point = add("A = (1, 1)");
 		GeoElement output = add("h = Line(A, g)");
+		GeoElement second = add("B = (4, 1)");
 		Macro macro = new Macro(getKernel(), "CustomParallel",
-				new GeoElement[] {line, point}, new GeoElement[] {output});
+				new GeoElement[] {point, second}, new GeoElement[] {add("l = Line(A, B)")});
+		Macro parallel = new Macro(getKernel(), "ParallelTemplate",
+				new GeoElement[] {point, line}, new GeoElement[] {output});
+		assertTrue(macro.addSignature(new MacroSignature(parallel, 1, 0)));
 		macro.setUseDefaultOutputStyle(true);
 		getKernel().addMacro(macro);
 

@@ -273,7 +273,8 @@ public class ToolCreationDialogModel {
 	 *         was not compatible with the old
 	 */
 	public boolean overwriteMacro(Macro macro) {
-		boolean compatible = newTool.getNeededTypesString().equals(macro.getNeededTypesString());
+		boolean compatible = newTool.getNeededTypesString().equals(macro.getNeededTypesString())
+				&& newTool.getMacroOutput().length == macro.getMacroOutput().length;
 		for (int i = 0; compatible && i < macro.getMacroOutput().length; i++) {
 			compatible = compatible
 					&& macro.getMacroOutput()[i].getClass().equals(newTool.getMacroOutput()[i].getClass());
@@ -282,7 +283,7 @@ public class ToolCreationDialogModel {
 		App appToSave = kernel.getApplication();
 		if (compatible) {
 			XMLStringBuilder sb = new XMLStringBuilder();
-			newTool.getXML(sb);
+			newTool.getXML(sb, macro);
 			if (app.getEditMacro() != null) {
 				kernel.removeMacro(app.getEditMacro());
 			} else {

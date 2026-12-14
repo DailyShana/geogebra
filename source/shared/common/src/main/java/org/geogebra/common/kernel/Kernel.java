@@ -4437,8 +4437,20 @@ public class Kernel implements SpecialPointsListener, ConstructionStepper {
 	 * @return output of macro algorithm
 	 */
 	public final GeoElement[] useMacro(String[] labels, Macro macro, GeoElement[] input) {
+		return useMacro(labels, macro, input, macro.usesDefaultOutputStyle());
+	}
+
+	/**
+	 * @param labels output labels
+	 * @param macro construction implementing the matched signature
+	 * @param input inputs in the construction's order
+	 * @param useDefaultOutputStyle public tool's output style setting
+	 * @return created objects
+	 */
+	public final GeoElement[] useMacro(String[] labels, Macro macro, GeoElement[] input,
+			boolean useDefaultOutputStyle) {
 		try {
-			AlgoMacro algo = new AlgoMacro(cons, labels, macro, input, true);
+			AlgoMacro algo = new AlgoMacro(cons, labels, macro, input, true, useDefaultOutputStyle);
 			return algo.getOutput();
 		} catch (Exception e) {
 			Log.debug(e);

@@ -285,14 +285,14 @@ public abstract class CommandDispatcher {
 		// cmdName = cmdName.replace(ExpressionNode.GGBCAS_VARIABLE_PREFIX, "");
 
 		// MACRO: is there a macro with this command name?
-		Macro macro = kernel.getMacro(cmdName);
+		Macro macro = c.getMacro() == null ? kernel.getMacro(cmdName) : c.getMacro();
 		if (macro != null) {
 			c.setMacro(macro);
 			cmdProc = macroProc;
 			// remember macro command used:
 			// this is needed when a single tool A[] is exported to find
 			// all other tools that are needed for A[]
-			cons.addUsedMacro(macro);
+			cons.addUsedMacro(macro.getOwner());
 		}
 		// STANDARD CASE
 		else {

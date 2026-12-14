@@ -16,14 +16,16 @@
 
 package org.geogebra.common.euclidian.modes;
 
+import java.util.List;
+
 import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.euclidian.EuclidianController;
 import org.geogebra.common.euclidian.Hits;
 import org.geogebra.common.euclidian.Previewable;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.geos.GeoElement;
-import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.geos.GeoNumberValue;
 import org.geogebra.common.kernel.geos.TestGeo;
 import org.geogebra.common.kernel.kernelND.GeoPointND;
@@ -38,7 +40,6 @@ import org.geogebra.editor.share.util.Unicode;
 public class ModeMacro {
 	protected Macro macro;
 	protected TestGeo[] macroInput;
-	private int index;
 	private EuclidianController ec;
 	private Kernel kernel;
 	private Localization localization;
@@ -63,26 +64,42 @@ public class ModeMacro {
 	 * @return whether macro was processed
 	 */
 	public boolean macroProcess(AsyncOperation<Boolean> callback2) {
-		// do we have everything we need?
 		if (ec.selGeos() == macroInput.length) {
-			GeoElement[] res = kernel.useMacro(null, macro, ec.getSelectedGeos());
-			if (res != null
-					&& macro.getSharedOutputStyle(kernel.getConstruction().getConstructionDefaults())
-							!= null) {
-				ec.memorizeJustCreatedGeos(res);
-			} else {
-				ec.clearJustCreatedGeos();
+			MacroSignature signature = matchingSignatures().stream().findFirst().orElse(null);
+			if (signature != null) {
+				GeoElement[] res = kernel.useMacro(null, signature.getTool(),
+						signature.orderedInputs(ec.getSelectedGeos()), macro.usesDefaultOutputStyle());
+				if (res != null && macro.getSharedOutputStyle(
+						kernel.getConstruction().getConstructionDefaults()) != null) {
+					ec.memorizeJustCreatedGeos(res);
+				} else {
+					ec.clearJustCreatedGeos();
+				}
+				if (callback2 != null) {
+					callback2.callback(res != null);
+				}
+				return res != null;
 			}
-			if (callback2 != null) {
-				callback2.callback(true);
-			}
-			return res != null;
 		}
 		ec.clearJustCreatedGeos();
 		if (callback2 != null) {
 			callback2.callback(false);
 		}
 		return false;
+	}
+
+	private List<MacroSignature> matchingSignatures() {
+		return macro.getSignatures().stream()
+				.filter(signature -> signature.matches(selection.getSelectedGeoList())).toList();
+	}
+
+	private TestGeo commonNextType(List<MacroSignature> candidates, int index) {
+		if (candidates.isEmpty() || index >= macroInput.length) {
+			return null;
+		}
+		TestGeo type = candidates.get(0).type(index);
+		return candidates.stream().allMatch(signature -> signature.type(index) == type)
+				? type : null;
 	}
 
 	/**
@@ -98,22 +115,26 @@ public class ModeMacro {
 	 */
 	public final boolean macro(
 			Hits hits0, final AsyncOperation<Boolean> callback2, boolean selPreview) {
-		// try to get next needed type of macroInput
-		index = ec.selGeos();
-		Hits hits = hits0;
-		// we want a polyhedron, maybe we hit its side?
-		if (macroInput[index] == TestGeo.GEOPOLYHEDRON) {
-			hits = hits.getPolyhedronsIncludingMetaHits();
+		int index = ec.selGeos();
+		if (index >= macroInput.length) {
+			return false;
 		}
-		// standard case: try to get one object of needed input type
-		boolean objectFound = 1
-				== ec.handleAddSelected(
-						hits,
-						macroInput.length,
-						false,
-						selection.getSelectedGeoList(),
-						macroInput[index],
-						selPreview);
+		List<MacroSignature> candidates = matchingSignatures();
+		TestGeo next = commonNextType(candidates, index);
+		Hits hits = hits0;
+		if (candidates.stream().anyMatch(signature -> signature.type(index) == TestGeo.GEOPOLYHEDRON)) {
+			hits = hits0.getPolyhedronsIncludingMetaHits();
+			if (next != TestGeo.GEOPOLYHEDRON) {
+				for (GeoElement hit : hits0) {
+					if (!hits.contains(hit)) {
+						hits.add(hit);
+					}
+				}
+			}
+		}
+		boolean objectFound = ec.handleAddSelected(hits, macroInput.length, false,
+				selection.getSelectedGeoList(), geo -> candidates.stream()
+						.anyMatch(signature -> signature.type(index).test(geo)), selPreview) == 1;
 
 		// we're done if in selection preview
 		if (selPreview) {
@@ -125,8 +146,8 @@ public class ModeMacro {
 
 		// only one point needed: try to create it
 		if (!objectFound
-				&& (macroInput[index].equals(TestGeo.GEOPOINT)
-						|| macroInput[index].equals(TestGeo.GEOPOINTND))) {
+				&& candidates.stream().anyMatch(signature -> signature.type(index) == TestGeo.GEOPOINT
+						|| signature.type(index) == TestGeo.GEOPOINTND)) {
 			GeoPointND newPoint = ec.createNewPoint(hits, true, false, true, false, false);
 			if (newPoint != null) {
 				// take movedGeoPoint which is the newly created point
@@ -138,13 +159,7 @@ public class ModeMacro {
 		}
 
 		// object found in handleAddSelected()
-		if (objectFound
-				|| macroInput[index].equals(TestGeo.GEONUMERIC)
-				|| macroInput[index].equals(TestGeo.GEOANGLE)) {
-			if (!objectFound) {
-				index--;
-			}
-
+		if (objectFound || next == TestGeo.GEONUMERIC || next == TestGeo.GEOANGLE) {
 			AsyncOperation<GeoNumberValue> callback3 = new AsyncOperation<>() {
 
 				@Override
@@ -192,10 +207,11 @@ public class ModeMacro {
 	 *            callback
 	 */
 	public void readNumberOrAngleIfNeeded(AsyncOperation<GeoNumberValue> callback3) {
-		if (++index < macroInput.length) {
+		TestGeo next = commonNextType(matchingSignatures(), ec.selGeos());
+		if (next != null) {
 
 			// maybe we need a number
-			if (macroInput[index].equals(TestGeo.GEONUMERIC)) {
+			if (next == TestGeo.GEONUMERIC) {
 				kernel
 						.getApplication()
 						.getDialogManager()
@@ -205,7 +221,7 @@ public class ModeMacro {
 			}
 
 			// maybe we need an angle
-			else if (macroInput[index].equals(TestGeo.GEOANGLE)) {
+			else if (next == TestGeo.GEOANGLE) {
 				kernel
 						.getApplication()
 						.getDialogManager()
@@ -234,15 +250,7 @@ public class ModeMacro {
 	 * @return preview for a planar tool with a point in its final input slot
 	 */
 	public Previewable createPreview() {
-		if (!ec.getView().isDefault2D() || macroInput.length == 0
-				|| !(macro.getMacroInput()[macroInput.length - 1] instanceof GeoPoint)) {
-			return null;
-		}
-		for (GeoElement output : macro.getMacroOutput()) {
-			if (MacroPreview.isGeometry(output)) {
-				return new MacroPreview(ec.getView(), macro, selection.getSelectedGeoList());
-			}
-		}
-		return null;
+		return ec.getView().isDefault2D() && MacroPreview.canPreview(macro)
+				? new MacroPreview(ec.getView(), macro, selection.getSelectedGeoList()) : null;
 	}
 }

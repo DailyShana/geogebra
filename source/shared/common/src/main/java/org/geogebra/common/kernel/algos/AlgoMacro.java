@@ -22,6 +22,7 @@ import java.util.Map.Entry;
 import java.util.TreeSet;
 
 import org.geogebra.common.euclidian.EuclidianConstants;
+import org.geogebra.common.io.XMLStringBuilder;
 import org.geogebra.common.kernel.Construction;
 import org.geogebra.common.kernel.FixedPathRegionAlgo;
 import org.geogebra.common.kernel.Locateable;
@@ -87,6 +88,20 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 	 */
 	public AlgoMacro(
 			Construction cons, String[] labels, Macro macro, GeoElement[] input, boolean add) {
+		this(cons, labels, macro, input, add, macro.usesDefaultOutputStyle());
+	}
+
+	/**
+	 * Creates an instance of a macro with the calling tool's style setting.
+	 * @param cons construction
+	 * @param labels output labels
+	 * @param macro tool implementing the construction
+	 * @param input input objects
+	 * @param add whether to add the instance to the construction
+	 * @param useDefaultOutputStyle whether to apply the document presets
+	 */
+	public AlgoMacro(Construction cons, String[] labels, Macro macro, GeoElement[] input,
+			boolean add, boolean useDefaultOutputStyle) {
 		super(cons, add);
 
 		this.input = input;
@@ -96,7 +111,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		this.macroOutput = macro.getMacroOutput();
 
 		// register algorithm with macro
-		macro.registerAlgorithm(this);
+		macro.getOwner().registerAlgorithm(this);
 
 		// create copies for the output objects
 		createOutputObjects();
@@ -108,7 +123,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		compute();
 
 		// Saved objects already have their own style in the construction XML.
-		if (add && macro.usesDefaultOutputStyle() && !cons.isFileLoading()) {
+		if (add && useDefaultOutputStyle && !cons.isFileLoading()) {
 			var defaults = cons.getConstructionDefaults();
 			for (int i = 0; i < macroOutput.length; i++) {
 				GeoElement preset = defaults.getMacroOutputStyle(macroOutput[i]);
@@ -151,7 +166,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		if (removed) {
 			return;
 		}
-		macro.unregisterAlgorithm(this);
+		macro.getOwner().unregisterAlgorithm(this);
 		super.remove();
 	}
 
@@ -162,7 +177,19 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 
 	@Override
 	public String getDefinitionName(StringTemplate tpl) {
-		return macro.getCommandName();
+		return macro.getOwner().getCommandName();
+	}
+
+	@Override
+	protected GeoElementND getDefinitionInput(int index) {
+		return getInput(macro.getCommandInputSlot(index));
+	}
+
+	@Override
+	protected void appendCommandAttributes(XMLStringBuilder sb) {
+		if (macro.getBranchId() != 0) {
+			sb.attr("macroBranch", macro.getBranchId());
+		}
 	}
 
 	@Override
