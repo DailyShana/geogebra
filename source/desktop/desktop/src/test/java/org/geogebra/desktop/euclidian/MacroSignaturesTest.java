@@ -35,7 +35,9 @@ import org.geogebra.common.BaseUnitTest;
 import org.geogebra.common.awt.GColor;
 import org.geogebra.common.euclidian.EuclidianController;
 import org.geogebra.common.euclidian.Hits;
+import org.geogebra.common.euclidian.modes.MacroPreview;
 import org.geogebra.common.jre.headless.AppCommon;
+import org.geogebra.common.jre.headless.DialogManagerNoGui;
 import org.geogebra.common.jre.io.MyXMLioJre;
 import org.geogebra.common.kernel.ConstructionDefaults;
 import org.geogebra.common.kernel.Macro;
@@ -44,15 +46,110 @@ import org.geogebra.common.kernel.ModeSetter;
 import org.geogebra.common.kernel.StringTemplate;
 import org.geogebra.common.kernel.algos.AlgoMacro;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoNumberValue;
 import org.geogebra.common.kernel.kernelND.GeoElementND;
+import org.geogebra.common.main.DialogManager;
+import org.geogebra.common.util.AsyncOperation;
 import org.geogebra.desktop.headless.AppDNoGui;
 import org.geogebra.desktop.main.LocalizationD;
 import org.junit.jupiter.api.Test;
 
 class MacroSignaturesTest extends BaseUnitTest {
+	private DialogManager dialogManager;
+
 	@Override
 	public AppCommon createAppCommon() {
-		return new AppDNoGui(new LocalizationD(3), false);
+		return new AppDNoGui(new LocalizationD(3), false) {
+			@Override
+			public DialogManager getDialogManager() {
+				return dialogManager == null ? super.getDialogManager() : dialogManager;
+			}
+		};
+	}
+
+	@Test
+	void differentLengthsCanShareOnePopupAndContinueByObjectType() throws Exception {
+		GeoElement a = add("A = (0, 0)");
+		GeoElement b = add("B = (2, 2)");
+		GeoElement n = add("n = 2");
+		GeoElement line = add("g: y = 0");
+		GeoElement dilated = add("C = Dilate(B, n, A)");
+		Macro tool = tool("CustomDilate", new GeoElement[] {a, n, b}, dilated);
+		Macro longer = tool("Longer", new GeoElement[] {a, n, line, b}, add("Line(C,g)"));
+		assertTrue(tool.addSignature(longer.getSignatures().get(0)));
+
+		List<AsyncOperation<GeoNumberValue>> prompts = new ArrayList<>();
+		dialogManager = new DialogManagerNoGui(getApp(), new String[0]) {
+			@Override
+			public void showNumberInputDialog(String title, String message, String initText,
+					AsyncOperation<GeoNumberValue> callback) {
+				prompts.add(callback);
+			}
+		};
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		var controller = view.getEuclidianController();
+		assertFalse(click(controller, a));
+		assertEquals(1, prompts.size());
+		prompts.get(0).callback((GeoNumberValue) n);
+		assertTrue(click(controller, b));
+		assertFalse(click(controller, a));
+		assertEquals(2, prompts.size());
+		prompts.get(1).callback((GeoNumberValue) n);
+		assertFalse(click(controller, line));
+		assertTrue(((MacroPreview) view.getPreviewDrawable()).isWaitingForPoint());
+		assertTrue(click(controller, b));
+		assertEquals(2, prompts.size());
+		assertTrue(evaluate("CustomDilate(A,n,B)")[0].isGeoPoint());
+		assertTrue(evaluate("CustomDilate(A,n,g,B)")[0].isGeoLine());
+	}
+
+	@Test
+	void rejectsPopupAndPrefixConflictsForCanvasButAllowsCommandOverloads() throws Exception {
+		GeoElement a = add("A = (0, 0)");
+		GeoElement b = add("B = (2, 2)");
+		GeoElement n = add("n = 2");
+		Macro tool = tool("CustomCircle", a, n, "Circle(A,n)");
+		Macro clicks = tool("ClickCircle", a, b, "Circle(A,B)");
+		Macro prefix = tool("LongCircle", new GeoElement[] {a, n, b},
+				add("Line(A, Dilate(B,n,A))"));
+		assertFalse(tool.addSignature(clicks.getSignatures().get(0)));
+		assertFalse(tool.addSignature(prefix.getSignatures().get(0)));
+		tool.setShowInToolBar(false);
+		assertTrue(tool.addSignature(prefix.getSignatures().get(0)));
+		tool.setShowInToolBar(true);
+		assertFalse(tool.isShowInToolBar());
+		GeoElement circle = evaluate("CustomCircle(A,n)")[0];
+		GeoElement straight = evaluate("CustomCircle(A,n,B)")[0];
+		assertTrue(circle.isGeoConic());
+		assertTrue(straight.isGeoLine());
+		String circleLabel = circle.getLabelSimple();
+		String lineLabel = straight.getLabelSimple();
+		getApp().getGgbApi().setBase64(getApp().getGgbApi().getBase64());
+		assertFalse(getKernel().getMacro("CustomCircle").isShowInToolBar());
+		assertTrue(getKernel().lookupLabel(circleLabel).isGeoConic());
+		assertTrue(getKernel().lookupLabel(lineLabel).isGeoLine());
+	}
+
+	@Test
+	void rejectsOverlappingLineAndSegmentInputs() throws Exception {
+		GeoElement a = add("A = (0, 0)");
+		GeoElement b = add("B = (2, 2)");
+		GeoElement g = add("g: y = 0");
+		GeoElement segment = add("s = Segment(A,B)");
+		Macro tool = tool("SegmentLine", a, segment, "Line(A,s)");
+		Macro overlappingPrefix = tool("LongLine", new GeoElement[] {a, g, b},
+				add("Intersect(Line(A,g), Line(A,B))"));
+		assertFalse(tool.addSignature(overlappingPrefix.getSignatures().get(0)));
+		Macro overlappingTypes = tool("PointLine", a, g, "Line(A,g)");
+		assertFalse(tool.addSignature(overlappingTypes.getSignatures().get(0)));
+		String savedLabel = evaluate("SegmentLine(A,s)")[0].getLabelSimple();
+		tool.setShowInToolBar(false);
+		assertTrue(tool.addSignature(overlappingTypes.getSignatures().get(0)));
+		assertFalse(getApp().getGgbApi().evalCommand("SegmentLine(A,s)"));
+		getApp().getGgbApi().setBase64(getApp().getGgbApi().getBase64());
+		assertEquals(0, ((AlgoMacro) getKernel().lookupLabel(savedLabel).getParentAlgorithm())
+				.getMacro().getBranchId());
 	}
 
 	@Test
@@ -212,7 +309,11 @@ class MacroSignaturesTest extends BaseUnitTest {
 
 	private Macro tool(String name, GeoElement first, GeoElement second, String output)
 			throws Exception {
-		Macro macro = new Macro(getKernel(), name, new GeoElement[] {first, second}, evaluate(output));
+		return tool(name, new GeoElement[] {first, second}, evaluate(output));
+	}
+
+	private Macro tool(String name, GeoElement[] inputs, GeoElement... outputs) throws Exception {
+		Macro macro = new Macro(getKernel(), name, inputs, outputs);
 		getKernel().addMacro(macro);
 		getApp().updateCommandDictionary();
 		return macro;

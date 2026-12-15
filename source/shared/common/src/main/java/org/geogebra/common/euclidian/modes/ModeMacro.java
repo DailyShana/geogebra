@@ -39,7 +39,6 @@ import org.geogebra.editor.share.util.Unicode;
  */
 public class ModeMacro {
 	protected Macro macro;
-	protected TestGeo[] macroInput;
 	private EuclidianController ec;
 	private Kernel kernel;
 	private Localization localization;
@@ -56,17 +55,11 @@ public class ModeMacro {
 		this.selection = kernel.getApplication().getSelectionManager();
 	}
 
-	/**
-	 * If enough inputs are selected, process macro.
-	 *
-	 * @param callback2
-	 *            callback
-	 * @return whether macro was processed
-	 */
-	public boolean macroProcess(AsyncOperation<Boolean> callback2) {
-		if (ec.selGeos() == macroInput.length) {
-			MacroSignature signature = matchingSignatures().stream().findFirst().orElse(null);
-			if (signature != null) {
+	private boolean macroProcess() {
+		List<MacroSignature> candidates = matchingSignatures();
+		if (candidates.size() == 1) {
+			MacroSignature signature = candidates.get(0);
+			if (ec.selGeos() == signature.size()) {
 				GeoElement[] res = kernel.useMacro(null, signature.getTool(),
 						signature.orderedInputs(ec.getSelectedGeos()), macro.usesDefaultOutputStyle());
 				if (res != null && macro.getSharedOutputStyle(
@@ -75,26 +68,20 @@ public class ModeMacro {
 				} else {
 					ec.clearJustCreatedGeos();
 				}
-				if (callback2 != null) {
-					callback2.callback(res != null);
-				}
 				return res != null;
 			}
 		}
 		ec.clearJustCreatedGeos();
-		if (callback2 != null) {
-			callback2.callback(false);
-		}
 		return false;
 	}
 
 	private List<MacroSignature> matchingSignatures() {
-		return macro.getSignatures().stream()
+		return !macro.isShowInToolBar() ? List.of() : macro.getSignatures().stream()
 				.filter(signature -> signature.matches(selection.getSelectedGeoList())).toList();
 	}
 
 	private TestGeo commonNextType(List<MacroSignature> candidates, int index) {
-		if (candidates.isEmpty() || index >= macroInput.length) {
+		if (candidates.isEmpty() || candidates.stream().anyMatch(signature -> index >= signature.size())) {
 			return null;
 		}
 		TestGeo type = candidates.get(0).type(index);
@@ -116,10 +103,11 @@ public class ModeMacro {
 	public final boolean macro(
 			Hits hits0, final AsyncOperation<Boolean> callback2, boolean selPreview) {
 		int index = ec.selGeos();
-		if (index >= macroInput.length) {
+		List<MacroSignature> candidates = matchingSignatures().stream()
+				.filter(signature -> index < signature.size()).toList();
+		if (candidates.isEmpty()) {
 			return false;
 		}
-		List<MacroSignature> candidates = matchingSignatures();
 		TestGeo next = commonNextType(candidates, index);
 		Hits hits = hits0;
 		if (candidates.stream().anyMatch(signature -> signature.type(index) == TestGeo.GEOPOLYHEDRON)) {
@@ -132,7 +120,7 @@ public class ModeMacro {
 				}
 			}
 		}
-		boolean objectFound = ec.handleAddSelected(hits, macroInput.length, false,
+		boolean objectFound = ec.handleAddSelected(hits, index + 1, false,
 				selection.getSelectedGeoList(), geo -> candidates.stream()
 						.anyMatch(signature -> signature.type(index).test(geo)), selPreview) == 1;
 
@@ -158,27 +146,19 @@ public class ModeMacro {
 			}
 		}
 
-		// object found in handleAddSelected()
-		if (objectFound || next == TestGeo.GEONUMERIC || next == TestGeo.GEOANGLE) {
-			AsyncOperation<GeoNumberValue> callback3 = new AsyncOperation<>() {
-
-				@Override
-				public void callback(GeoNumberValue num) {
-					handleNumber(num, callback2, this);
-				}
-			};
-			// look ahead if we need a number or an angle next
-			readNumberOrAngleIfNeeded(callback3);
+		boolean completed = macroProcess();
+		if (completed || !(objectFound || next != null && next.usesMacroInputDialog())
+				|| !readNumberOrAngleIfNeeded(num -> handleNumber(num, callback2))) {
+			if (callback2 != null) {
+				callback2.callback(completed);
+			}
 		}
-
-		return macroProcess(callback2);
+		return completed;
 	}
 
-	protected void handleNumber(
-			GeoNumberValue num,
-			AsyncOperation<Boolean> callback2,
-			AsyncOperation<GeoNumberValue> callback3) {
-		if (num == null) {
+	private void handleNumber(GeoNumberValue num, AsyncOperation<Boolean> callback2) {
+		TestGeo expected = commonNextType(matchingSignatures(), ec.selGeos());
+		if (num == null || expected == null || !expected.test(num)) {
 			// no success: reset mode
 			ec.getView().resetMode();
 			if (callback2 != null) {
@@ -186,52 +166,32 @@ public class ModeMacro {
 			}
 			return;
 		}
-		// great, we got our number
-		if (num.isGeoElement()) {
-			selection.getSelectedGeoList().add(num.toGeoElement());
+		selection.getSelectedGeoList().add(num.toGeoElement());
+		boolean completed = macroProcess();
+		if (completed) {
+			ec.storeUndoInfo();
 		}
-
-		readNumberOrAngleIfNeeded(callback3);
-
-		if (ec.selGeos() == macroInput.length) {
-			if (macroProcess(callback2)) {
-				ec.storeUndoInfo();
+		if (completed || !readNumberOrAngleIfNeeded(next -> handleNumber(next, callback2))) {
+			if (callback2 != null) {
+				callback2.callback(completed);
 			}
 		}
 	}
 
-	/**
-	 * Wait for number or angle for a macro.
-	 *
-	 * @param callback3
-	 *            callback
-	 */
-	public void readNumberOrAngleIfNeeded(AsyncOperation<GeoNumberValue> callback3) {
+	private boolean readNumberOrAngleIfNeeded(AsyncOperation<GeoNumberValue> callback) {
 		TestGeo next = commonNextType(matchingSignatures(), ec.selGeos());
-		if (next != null) {
-
-			// maybe we need a number
-			if (next == TestGeo.GEONUMERIC) {
-				kernel
-						.getApplication()
-						.getDialogManager()
-						.showNumberInputDialog(
-								macro.getToolOrCommandName(), localization.getMenu("Numeric"), null, callback3);
-
-			}
-
-			// maybe we need an angle
-			else if (next == TestGeo.GEOANGLE) {
-				kernel
-						.getApplication()
-						.getDialogManager()
-						.showAngleInputDialog(
-								macro.getToolOrCommandName(),
-								localization.getMenu("Angle"),
-								Unicode.FORTY_FIVE_DEGREES_STRING,
-								callback3);
-			}
+		if (next == TestGeo.GEONUMERIC) {
+			kernel.getApplication().getDialogManager().showNumberInputDialog(
+					macro.getToolOrCommandName(), localization.getMenu("Numeric"), null, callback);
+			return true;
 		}
+		if (next == TestGeo.GEOANGLE) {
+			kernel.getApplication().getDialogManager().showAngleInputDialog(
+					macro.getToolOrCommandName(), localization.getMenu("Angle"),
+					Unicode.FORTY_FIVE_DEGREES_STRING, callback);
+			return true;
+		}
+		return false;
 	}
 
 	/**
@@ -243,14 +203,13 @@ public class ModeMacro {
 	public void setMode(int mode1) {
 		int macroID = mode1 - EuclidianConstants.MACRO_MODE_ID_OFFSET;
 		macro = kernel.getMacro(macroID);
-		macroInput = macro.getInputTypes();
 	}
 
 	/**
 	 * @return preview for a planar tool with a point in its final input slot
 	 */
 	public Previewable createPreview() {
-		return ec.getView().isDefault2D() && MacroPreview.canPreview(macro)
+		return macro.isShowInToolBar() && ec.getView().isDefault2D() && MacroPreview.canPreview(macro)
 				? new MacroPreview(ec.getView(), macro, selection.getSelectedGeoList()) : null;
 	}
 }

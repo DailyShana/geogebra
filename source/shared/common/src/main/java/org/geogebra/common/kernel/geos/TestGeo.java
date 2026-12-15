@@ -586,6 +586,62 @@ public enum TestGeo implements Predicate<Object> {
 		return OBJECT;
 	}
 
+	/** @return whether a custom tool requests this input in a dialog */
+	public boolean usesMacroInputDialog() {
+		return this == GEONUMERIC || this == GEOANGLE;
+	}
+
+	/**
+	 * Checks whether two tool input tests can accept the same object.
+	 * Broad tests such as Path or Moveable can cross geometry families.
+	 * @param other the other input test
+	 * @return whether the tests can overlap
+	 */
+	public boolean mayOverlap(TestGeo other) {
+		TestGeo family = macroInputFamily();
+		TestGeo otherFamily = other.macroInputFamily();
+		if (family == GEOLINEND && otherFamily == GEOLINEND) {
+			return (lineInputMask() & other.lineInputMask()) != 0;
+		}
+		return family == null || otherFamily == null || family == otherFamily;
+	}
+
+	private int lineInputMask() {
+		// Axis, segment, ray, other line in 2D, then segment and other line in 3D.
+		return switch (this) {
+			case GEOAXIS -> 0b000001;
+			case GEOSEGMENT -> 0b000010;
+			case GEORAY -> 0b000100;
+			case GEOLINE -> 0b001111;
+			case GEOSEGMENTND -> 0b010010;
+			case GEOLINEND -> 0b111111;
+			case GEOCOORDSYS1D -> 0b110000;
+			default -> 0;
+		};
+	}
+
+	private TestGeo macroInputFamily() {
+		return switch (this) {
+			case GEOAXIS, GEOSEGMENT, GEOSEGMENTND, GEORAY, GEOLINE, GEOLINEND,
+					GEOCOORDSYS1D -> GEOLINEND;
+			case GEOVECTOR, GEOVECTORND -> GEOVECTORND;
+			case GEOPOINT, GEOPOINTND -> GEOPOINTND;
+			case GEOANGLE, GEODUMMYVARIABLE, GEONUMERIC -> GEONUMERIC;
+			case GEOQUADRIC3D, GEOQUADRIC3DLIMITED, GEOQUADRICND, GEOCONIC,
+					GEOCONICND, GEOCONICPART -> GEOQUADRICND;
+			case GEOCURVECARTESIAN, GEOCURVECARTESIAN3D, GEOCURVECARTESIANND -> GEOCURVECARTESIANND;
+			case GEOPOLYGON, GEOPOLYGON3D, GEOEQUILATERALTRIANGLE, GEOSQUARE,
+					GEOREGULARPENTAGON -> GEOPOLYGON;
+			case GEOFUNCTIONNVAR, GEOFUNCTION2VAR -> GEOFUNCTIONNVAR;
+			case GEOTEXTFIELD, GEOBUTTON -> GEOBUTTON;
+			case GEOLIST_AS_COMBO, GEOLIST -> GEOLIST;
+			case GEOBOOLEAN, GEOCASCELL, GEOPOLYHEDRON, GEOIMPLICITSURFACE,
+					GEOFUNCTION, GEOIMAGE, GEOLOCUS, GEOPOLYLINE, GEOSCRIPTACTION, GEOTEXT,
+					GEOIMPLICIT, GEOPLANEND -> this;
+			default -> null;
+		};
+	}
+
 	/**
 	 * @param object
 	 *            changed object

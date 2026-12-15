@@ -70,16 +70,14 @@ public final class MacroPreview implements Previewable {
 	}
 
 	private MacroSignature previewSignature() {
-		if (selected.size() != tool.getInputTypes().length - 1) {
-			return null;
-		}
 		List<MacroSignature> candidates = tool.getSignatures().stream()
 				.filter(signature -> signature.matches(selected)).toList();
 		if (candidates.size() != 1) {
 			return null;
 		}
 		MacroSignature signature = candidates.get(0);
-		return endsWithPoint(signature) && signature.getTool() != failedSource ? signature : null;
+		return selected.size() == signature.size() - 1 && endsWithPoint(signature)
+				&& signature.getTool() != failedSource ? signature : null;
 	}
 
 	@Override

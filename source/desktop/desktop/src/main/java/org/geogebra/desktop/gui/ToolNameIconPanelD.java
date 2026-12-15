@@ -34,6 +34,7 @@ import javax.swing.JTextField;
 import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.main.Localization;
+import org.geogebra.common.main.MyError.Errors;
 import org.geogebra.common.util.Util;
 import org.geogebra.desktop.gui.dialog.ToolManagerDialogD;
 import org.geogebra.desktop.gui.inputfield.MyTextFieldD;
@@ -283,9 +284,15 @@ public class ToolNameIconPanelD extends JPanel {
 		cbShowInToolBar.setSelected(true);
 		cbShowInToolBar.addActionListener(e -> {
 			boolean active = cbShowInToolBar.isSelected();
+			updateMacro();
+			if (macro != null && active && !macro.isShowInToolBar()) {
+				cbShowInToolBar.setSelected(false);
+				macro.setShowInToolBar(false);
+				app.showError(Errors.ToolCreationFailed, loc.getMenu("Tool.AmbiguousCanvasSignature"));
+				return;
+			}
 			labelIcon.setEnabled(active);
 			btIconFile.setEnabled(active);
-			updateMacro();
 
 			if (editHappens) {
 				if (active) {

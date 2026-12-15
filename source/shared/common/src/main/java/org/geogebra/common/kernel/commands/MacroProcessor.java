@@ -17,6 +17,7 @@
 package org.geogebra.common.kernel.commands;
 
 import java.util.Arrays;
+import java.util.List;
 
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
@@ -24,8 +25,7 @@ import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.arithmetic.Command;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoPolygon;
-import org.geogebra.common.kernel.geos.TestGeo;
-import org.geogebra.common.kernel.kernelND.GeoPointND;
+import org.geogebra.common.kernel.kernelND.GeoElementND;
 import org.geogebra.common.main.MyError;
 import org.geogebra.common.main.MyError.Errors;
 
@@ -50,62 +50,40 @@ public class MacroProcessor extends CommandProcessor {
 		GeoElement[] arg = resArgs(c, info);
 		Macro macro = c.getMacro();
 
-		TestGeo[] macroInputTypes = macro.getInputTypes();
+		List<MacroSignature> signatures = macro.getSignatures();
+		if (c.isSavedMacroCall()) {
+			signatures = signatures.subList(0, 1);
+		}
+		if (!hasInputCount(signatures, arg.length) && arg.length > 0
+				&& arg[0] instanceof GeoPolygon polygon) {
+			// Preserve the polygon shorthand for tools taking its vertices.
+			arg = Arrays.stream(polygon.getPoints()).map(GeoElementND::toGeoElement)
+					.toArray(GeoElement[]::new);
+		}
+		if (!hasInputCount(signatures, arg.length)) {
+			throw new MyError(loc, Errors.IllegalArgumentNumber, Integer.toString(arg.length),
+					macro.toString());
+		}
 
-		// wrong number of arguments
-		if (arg.length != macroInputTypes.length) {
-			boolean lengthOk = false;
-
-			// check if we have a polygon in the arguments
-			// if yes, let's use its points
-			if (arg.length > 0 && arg[0].isGeoPolygon()) {
-				GeoPointND[] points = ((GeoPolygon) arg[0]).getPoints();
-				arg = new GeoElement[points.length];
-				for (int i = 0; i < points.length; i++) {
-					arg[i] = (GeoElement) points[i];
+		List<GeoElement> inputs = Arrays.asList(arg);
+		MacroSignature match = null;
+		for (MacroSignature signature : signatures) {
+			if (signature.size() == arg.length && signature.matches(inputs)) {
+				if (match != null) {
+					throw new MyError(loc, Errors.IllegalArgument,
+							loc.getMenu("Tool.AmbiguousCommand"), macro.toString());
 				}
-				lengthOk = arg.length == macroInputTypes.length;
-			}
-
-			if (!lengthOk) {
-				StringBuilder sb = new StringBuilder();
-				sb.append(loc.getMenu("Macro"));
-				sb.append(" ");
-				sb.append(macro.getCommandName());
-				sb.append(":\n");
-				sb.append(Errors.IllegalArgumentNumber.getError(loc));
-				sb.append(": ");
-				sb.append(arg.length);
-				sb.append("\n\nSyntax:\n");
-				sb.append(macro.toString());
-				throw new MyError(loc, sb.toString());
+				match = signature;
 			}
 		}
-
-		for (MacroSignature signature : macro.getSignatures()) {
-			if (signature.size() == arg.length && signature.matches(Arrays.asList(arg))) {
-				return kernel.useMacro(c.getLabels(), signature.getTool(),
-						signature.orderedInputs(arg), macro.usesDefaultOutputStyle());
-			}
+		if (match == null) {
+			throw new MyError(loc, Errors.IllegalArgument, macro.toString());
 		}
+		return kernel.useMacro(c.getLabels(), match.getTool(), match.orderedInputs(arg),
+				macro.usesDefaultOutputStyle());
+	}
 
-		// check whether the types of the arguments are ok for our macro
-		for (int i = 0; i < macroInputTypes.length; i++) {
-			if (!macroInputTypes[i].test(arg[i])) {
-				StringBuilder sb = new StringBuilder();
-				sb.append(loc.getMenu("Macro"));
-				sb.append(" ");
-				sb.append(macro.getCommandName());
-				sb.append(":\n");
-				sb.append(Errors.IllegalArgument.getError(loc));
-				sb.append(": ");
-				sb.append(arg[i].getNameDescription());
-				sb.append("\n\nSyntax:\n");
-				sb.append(macro.toString());
-				throw new MyError(loc, sb.toString());
-			}
-		}
-
-		throw new MyError(loc, macro.toString());
+	private static boolean hasInputCount(List<MacroSignature> signatures, int count) {
+		return signatures.stream().anyMatch(signature -> signature.size() == count);
 	}
 }

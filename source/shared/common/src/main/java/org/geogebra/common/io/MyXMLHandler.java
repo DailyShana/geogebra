@@ -323,7 +323,7 @@ public class MyXMLHandler implements DocHandler {
 			Macro target = resolveMacro(saved.toolName());
 			if (target != null) {
 				try {
-					saved.owner().addSignature(MacroSignature.parse(target, saved.order()));
+					saved.owner().restoreSignature(MacroSignature.parse(target, saved.order()));
 				} catch (MacroException | IllegalArgumentException e) {
 					Log.debug(e);
 					errors.add("Could not load tool signature: " + saved.toolName());
@@ -2606,7 +2606,7 @@ public class MyXMLHandler implements DocHandler {
 			Macro branch = macro.getBranch(signature.id());
 			try {
 				if (branch == null
-						|| !macro.addSignature(MacroSignature.parse(branch, signature.order()))) {
+						|| !macro.restoreSignature(MacroSignature.parse(branch, signature.order()))) {
 					errors.add("Invalid signature for tool: " + macro.getCommandName());
 				}
 			} catch (MacroException | IllegalArgumentException e) {
@@ -3242,7 +3242,9 @@ public class MyXMLHandler implements DocHandler {
 					return null;
 				}
 			}
-			command.setMacro(tool);
+			if (tool != null) {
+				command.setSavedMacro(tool);
+			}
 		} else {
 			errors.add("name missing in <command>");
 		}

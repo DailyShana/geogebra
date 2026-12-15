@@ -623,8 +623,20 @@ public class Macro {
 	 * @throws MacroException if the construction cannot be copied
 	 */
 	public boolean addSignature(MacroSignature signature) throws MacroException {
-		if (signature.size() != primarySignature.size()
-				|| getSignatures().stream().anyMatch(signature::hasSameTypes)) {
+		if (isShowInToolBar() && getSignatures().stream().anyMatch(signature::conflictsOnCanvas)) {
+			return false;
+		}
+		return restoreSignature(signature);
+	}
+
+	/**
+	 * Restores saved signatures, including older signatures with overlapping canvas selections.
+	 * @param signature saved signature
+	 * @return whether a distinct signature was restored
+	 * @throws MacroException if the construction cannot be copied
+	 */
+	public boolean restoreSignature(MacroSignature signature) throws MacroException {
+		if (getSignatures().stream().anyMatch(signature::hasSameTypes)) {
 			return false;
 		}
 		Macro template = signature.getTool();
@@ -658,7 +670,10 @@ public class Macro {
 			int[] order = Arrays.stream(inputs).mapToInt(originalInputs::indexOf).toArray();
 			if (Arrays.stream(order).allMatch(slot -> slot >= 0)
 					&& Arrays.stream(order).distinct().count() == order.length) {
-				return addSignature(new MacroSignature(invocation.getMacro(), order));
+				MacroSignature reordered = new MacroSignature(invocation.getMacro(), order);
+				if (reordered.hasSameTypes(draft.primarySignature)) {
+					return addSignature(reordered);
+				}
 			}
 		}
 		return addSignature(draft.primarySignature);
@@ -909,7 +924,7 @@ public class Macro {
 				.attr("toolName", toolName)
 				.attr("toolHelp", toolHelp)
 				.attr("iconFile", iconFileName)
-				.attr("showInToolBar", showInToolBar)
+				.attr("showInToolBar", isShowInToolBar())
 				.attr("copyCaptions", copyCaptions)
 				.attr("useDefaultOutputStyle", useDefaultOutputStyle);
 		if (viewId != null) {
@@ -960,7 +975,18 @@ public class Macro {
 	 * @return true iff this macro should be shown in toolbar
 	 */
 	public final boolean isShowInToolBar() {
-		return showInToolBar;
+		if (!showInToolBar) {
+			return false;
+		}
+		List<MacroSignature> signatures = getSignatures();
+		for (int i = 0; i < signatures.size(); i++) {
+			for (int j = i + 1; j < signatures.size(); j++) {
+				if (signatures.get(i).conflictsOnCanvas(signatures.get(j))) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/**

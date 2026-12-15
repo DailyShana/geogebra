@@ -70,6 +70,7 @@ public class Command extends ValidExpression implements ReplaceChildrenByValues,
 
 	private GeoElementND[] evalGeos; // evaluated Elements
 	private Macro macro; // command may correspond to a macro
+	private boolean savedMacroCall;
 	private boolean allowEvaluationForTypeCheck;
 	private StringBuilder sbToString;
 
@@ -829,6 +830,17 @@ public class Command extends ValidExpression implements ReplaceChildrenByValues,
 	 */
 	public final void setMacro(Macro macro) {
 		this.macro = macro;
+	}
+
+	/** @param implementation construction specified by a saved macro call */
+	public void setSavedMacro(Macro implementation) {
+		setMacro(implementation);
+		savedMacroCall = true;
+	}
+
+	/** @return whether this call already specifies the construction and its input order */
+	public boolean isSavedMacroCall() {
+		return savedMacroCall;
 	}
 
 	@Override

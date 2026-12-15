@@ -263,8 +263,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		}
 		MacroSignature signature = newTool.getSignatures().get(0);
 		return app.getKernel().getAllMacros().stream()
-				.filter(tool -> tool.getInputTypes().length == signature.size()
-						&& tool.getSignatures().stream().noneMatch(signature::hasSameTypes))
+				.filter(tool -> tool.getSignatures().stream().noneMatch(signature::hasSameTypes))
 				.toList();
 	}
 
@@ -284,6 +283,8 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 				app.updateStyleBars();
 				setVisible(false);
 				dispose();
+			} else {
+				app.showError(Errors.ToolCreationFailed, loc.getMenu("Tool.AmbiguousCanvasSignature"));
 			}
 		} catch (MacroException ex) {
 			app.showError(Errors.ToolCreationFailed, ex.getMessage());

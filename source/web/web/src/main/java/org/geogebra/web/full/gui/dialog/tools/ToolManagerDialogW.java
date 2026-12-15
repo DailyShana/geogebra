@@ -396,16 +396,21 @@ public final class ToolManagerDialogW extends ComponentDialog
 		m.setToolHelp(macro.getToolHelp());
 		m.setIconFileName(macro.getIconFileName());
 		m.setShowInToolBar(macro.isShowInToolBar());
+		if (macro.isShowInToolBar() && !m.isShowInToolBar()) {
+			m.setShowInToolBar(false);
+			appw.showError(Errors.ToolCreationFailed,
+					appw.getLocalization().getMenu("Tool.AmbiguousCanvasSignature"));
+		}
 		toolList.setSelectedMacro(m);
 	}
 
 	@Override
 	public void onShowToolChange(Macro macro) {
 		onMacroChange(macro);
-		if (macro.isShowInToolBar()) {
+		Macro selectedMacro = toolList.getSelectedMacro();
+		if (selectedMacro != null && selectedMacro.isShowInToolBar()) {
 			appw.getGuiManager().refreshCustomToolsInToolBar();
 		} else {
-			Macro selectedMacro = toolList.getSelectedMacro();
 			if (selectedMacro != null) {
 				appw.getGuiManager()
 						.removeFromToolbarDefinition(selectedMacro.getKernel().getMacroID(selectedMacro)

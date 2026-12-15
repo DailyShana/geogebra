@@ -109,6 +109,25 @@ public final class MacroSignature {
 				&& IntStream.range(0, size()).allMatch(i -> type(i) == other.type(i));
 	}
 
+	/**
+	 * @param other the other signature
+	 * @return whether the same selections can complete both signatures or require different actions
+	 */
+	public boolean conflictsOnCanvas(MacroSignature other) {
+		for (int i = 0; i < Math.min(size(), other.size()); i++) {
+			TestGeo first = type(i);
+			TestGeo second = other.type(i);
+			if (first.usesMacroInputDialog() || second.usesMacroInputDialog()) {
+				if (first != second) {
+					return true;
+				}
+			} else if (!first.mayOverlap(second)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public String getOrder() {
 		StringJoiner slots = new StringJoiner(",");
 		for (int slot : order) {
