@@ -51,8 +51,8 @@ public class MacroProcessor extends CommandProcessor {
 		Macro macro = c.getMacro();
 
 		List<MacroSignature> signatures = macro.getSignatures();
-		if (c.isSavedMacroCall()) {
-			signatures = signatures.subList(0, 1);
+		if (c.isSavedMacroCall() && macro.getInputTypes().length == arg.length) {
+			return kernel.useMacro(c.getLabels(), macro, arg, macro.usesDefaultOutputStyle());
 		}
 		if (!hasInputCount(signatures, arg.length) && arg.length > 0
 				&& arg[0] instanceof GeoPolygon polygon) {

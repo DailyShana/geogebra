@@ -44,6 +44,7 @@ import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.KernelCAS;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroException;
+import org.geogebra.common.kernel.MacroInput;
 import org.geogebra.common.kernel.MacroKernel;
 import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.PathRegionHandling;
@@ -157,6 +158,7 @@ public class MyXMLHandler implements DocHandler {
 	protected final Localization loc;
 
 	private String[] macroInputLabels;
+	private String macroInputRestrictions;
 	private String[] macroOutputLabels;
 	private String importedMacroName;
 	private final Map<String, Macro> importedMacros = new HashMap<>();
@@ -2565,6 +2567,7 @@ public class MyXMLHandler implements DocHandler {
 
 			// create macro and a kernel for it
 			macro = new Macro(kernel, myCmdName);
+			macroInputRestrictions = attrs.get("inputRestrictions");
 			importedMacroName = StringUtil.toLowerCaseUS(cmdName);
 			String toolName = attrs.get("toolName");
 			macro.setToolName(toolName);
@@ -2602,6 +2605,19 @@ public class MyXMLHandler implements DocHandler {
 	private void endMacro() {
 		// cons now holds a reference to the macroConstruction
 		macro.initMacro(cons, macroInputLabels, macroOutputLabels);
+		if (macroInputRestrictions != null) {
+			String[] restrictions = macroInputRestrictions.split(",", -1);
+			try {
+				if (restrictions.length != macroInputLabels.length) {
+					throw new IllegalArgumentException("Input restriction count");
+				}
+				for (int i = 0; i < restrictions.length; i++) {
+					macro.setInputRestriction(i, MacroInput.parse(restrictions[i]));
+				}
+			} catch (IllegalArgumentException e) {
+				errors.add("Invalid input restriction for tool: " + macro.getCommandName());
+			}
+		}
 		for (BranchSignature signature : branchSignatures) {
 			Macro branch = macro.getBranch(signature.id());
 			try {

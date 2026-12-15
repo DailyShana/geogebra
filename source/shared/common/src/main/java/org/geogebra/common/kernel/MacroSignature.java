@@ -18,6 +18,8 @@ package org.geogebra.common.kernel;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.StringJoiner;
 import java.util.stream.IntStream;
 
@@ -82,13 +84,22 @@ public final class MacroSignature {
 		return tool.getInputTypes()[slot(index)];
 	}
 
+	/** @return the shape restriction for the selected input position */
+	public MacroInput restriction(int index) {
+		return tool.getInputRestriction(slot(index));
+	}
+
+	public boolean accepts(int index, Object input) {
+		return type(index).test(input) && restriction(index).matches(input);
+	}
+
 	/** @return whether the selected objects can start this signature */
 	public boolean matches(List<GeoElement> selected) {
 		if (selected.size() > size()) {
 			return false;
 		}
 		for (int i = 0; i < selected.size(); i++) {
-			if (!type(i).test(selected.get(i))) {
+			if (!accepts(i, selected.get(i))) {
 				return false;
 			}
 		}
@@ -106,7 +117,8 @@ public final class MacroSignature {
 
 	public boolean hasSameTypes(MacroSignature other) {
 		return size() == other.size()
-				&& IntStream.range(0, size()).allMatch(i -> type(i) == other.type(i));
+				&& IntStream.range(0, size()).allMatch(i -> type(i) == other.type(i)
+						&& restriction(i).equals(other.restriction(i)));
 	}
 
 	/**
@@ -121,7 +133,7 @@ public final class MacroSignature {
 				if (first != second) {
 					return true;
 				}
-			} else if (!first.mayOverlap(second)) {
+			} else if (!first.mayOverlap(second) || !restriction(i).overlaps(other.restriction(i))) {
 				return false;
 			}
 		}
@@ -140,10 +152,25 @@ public final class MacroSignature {
 		StringJoiner types = new StringJoiner(", ", "(", ")");
 		for (int i = 0; i < size(); i++) {
 			GeoElement sample = tool.getMacroInput()[slot(i)];
-			types.add(type(i) == TestGeo.GEOCONIC
-					? tool.getKernel().getLocalization().getMenu("Type.Conic")
-					: sample.translatedTypeString());
+			types.add(restriction(i).describe(sample, type(i)));
 		}
 		return types.toString();
 	}
+
+	/** @return the input and output summary for the authoring and editing dialogs */
+	public String describeConstruction() {
+		return describe() + " → " + describeOutputs(tool.getMacroOutput());
+	}
+
+	/** @return a concise summary of the types of the selected outputs */
+	public static String describeOutputs(GeoElement[] geos) {
+		Map<String, Integer> counts = new LinkedHashMap<>();
+		for (GeoElement geo : geos) {
+			counts.merge(geo.translatedTypeString(), 1, Integer::sum);
+		}
+		StringJoiner outputs = new StringJoiner(", ");
+		counts.forEach((type, count) -> outputs.add(count == 1 ? type : type + " ×" + count));
+		return outputs.toString();
+	}
+
 }

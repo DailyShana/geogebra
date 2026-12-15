@@ -41,6 +41,7 @@ import org.geogebra.common.jre.headless.DialogManagerNoGui;
 import org.geogebra.common.jre.io.MyXMLioJre;
 import org.geogebra.common.kernel.ConstructionDefaults;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroInput;
 import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.ModeSetter;
 import org.geogebra.common.kernel.StringTemplate;
@@ -65,6 +66,73 @@ class MacroSignaturesTest extends BaseUnitTest {
 				return dialogManager == null ? super.getDialogManager() : dialogManager;
 			}
 		};
+	}
+
+	@Test
+	void polygonSizesDispatchIndependentlyAndSurviveExport() throws Exception {
+		add("A = (0, 0)");
+		add("B = (4, 0)");
+		add("C = (4, 4)");
+		add("D = (0, 4)");
+		GeoElement triangle = evaluate("Polygon(A,B,C)")[0];
+		GeoElement quadrilateral = evaluate("Polygon(A,B,C,D)")[0];
+		Macro tool = tool("PolygonCenter", new GeoElement[] {triangle},
+				evaluate("Centroid(" + triangle.getLabelSimple() + ")"));
+		tool.setInputRestriction(0, MacroInput.specific(triangle));
+		assertFalse(getApp().getGgbApi().evalCommand(
+				"PolygonCenter(" + quadrilateral.getLabelSimple() + ")"));
+		Macro alternative = new Macro(getKernel(), "draft", new GeoElement[] {quadrilateral},
+				evaluate("Centroid(" + quadrilateral.getLabelSimple() + ")"));
+		alternative.setInputRestriction(0, MacroInput.specific(quadrilateral));
+		assertTrue(tool.addSignatures(alternative.getSignatures()));
+		importTool(exportTool(tool));
+		Macro imported = getKernel().getMacro("PolygonCenter1");
+		assertEquals(3, imported.getSignatures().get(0).restriction(0).vertices());
+		assertEquals(4, imported.getSignatures().get(1).restriction(0).vertices());
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(imported), ModeSetter.TOOLBAR);
+		assertTrue(click(view.getEuclidianController(), quadrilateral));
+	}
+
+	@Test
+	void editsOneSignatureAndKeepsItsSavedCallsBoundToTheSameBranch() throws Exception {
+		GeoElement point = add("A = (3, 3)");
+		GeoElement circle = add("c: x^2 + y^2 = 1");
+		GeoElement ellipse = add("e: x^2 / 4 + y^2 = 1");
+		GeoElement line = add("g: y = 0");
+		Macro tool = tool("CustomEdit", point, circle, "Tangent(A,c)");
+		tool.setInputRestriction(1, MacroInput.specific(circle));
+		assertFalse(getApp().getGgbApi().evalCommand("CustomEdit(A,e)"));
+		Macro parallel = new Macro(getKernel(), "draft", new GeoElement[] {point, line},
+				evaluate("Line(A,g)"));
+		assertTrue(tool.addSignatures(parallel.getSignatures()));
+		MacroSignature edit = tool.getSignatures().get(1);
+		int branch = edit.getTool().getBranchId();
+		String result = evaluate("CustomEdit(A,g)")[0].getLabelSimple();
+		Macro perpendicular = new Macro(getKernel(), "draft", new GeoElement[] {point, line},
+				evaluate("PerpendicularLine(A,g)"));
+		assertTrue(tool.replaceSignature(edit, perpendicular, true));
+		assertEquals(branch, tool.getSignatures().get(1).getTool().getBranchId());
+		getApp().getGgbApi().setBase64(getApp().getGgbApi().getBase64());
+		assertTrue(lookup(result).isEqual(evaluate("PerpendicularLine(A,g)")[0]));
+		assertFalse(getApp().getGgbApi().evalCommand("CustomEdit(A,e)"));
+		assertEquals(2, evaluate("CustomEdit(A,c)").length);
+	}
+
+	@Test
+	void editingPrimaryDoesNotChangeALegacyReorderedSignature() throws Exception {
+		GeoElement point = add("A = (3, 3)");
+		GeoElement line = add("g: y = 0");
+		Macro tool = tool("EditParallel", point, line, "Line(A,g)");
+		assertTrue(tool.addSignature(new MacroSignature(tool, 1, 0)));
+		GeoElement existing = evaluate("EditParallel(A,g)")[0];
+		GeoElement perpendicular = evaluate("PerpendicularLine(A,g)")[0];
+		Macro replacement = new Macro(getKernel(), "draft",
+				new GeoElement[] {point, line}, new GeoElement[] {perpendicular});
+		assertTrue(tool.replaceSignature(tool.getSignatures().get(0), replacement, true));
+		existing.getParentAlgorithm().compute();
+		assertTrue(existing.isEqual(perpendicular));
+		assertTrue(evaluate("EditParallel(g,A)")[0].isEqual(evaluate("Line(A,g)")[0]));
 	}
 
 	@Test

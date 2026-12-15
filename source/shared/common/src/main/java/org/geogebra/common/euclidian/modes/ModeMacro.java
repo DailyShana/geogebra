@@ -122,7 +122,7 @@ public class ModeMacro {
 		}
 		boolean objectFound = ec.handleAddSelected(hits, index + 1, false,
 				selection.getSelectedGeoList(), geo -> candidates.stream()
-						.anyMatch(signature -> signature.type(index).test(geo)), selPreview) == 1;
+						.anyMatch(signature -> signature.accepts(index, geo)), selPreview) == 1;
 
 		// we're done if in selection preview
 		if (selPreview) {

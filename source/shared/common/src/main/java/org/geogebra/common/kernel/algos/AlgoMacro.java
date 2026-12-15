@@ -27,6 +27,7 @@ import org.geogebra.common.kernel.Construction;
 import org.geogebra.common.kernel.FixedPathRegionAlgo;
 import org.geogebra.common.kernel.Locateable;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroInput;
 import org.geogebra.common.kernel.Path;
 import org.geogebra.common.kernel.PathParameter;
 import org.geogebra.common.kernel.StringTemplate;
@@ -55,6 +56,8 @@ import org.geogebra.common.util.debug.Log;
 public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedPathRegionAlgo {
 
 	private Macro macro;
+	private Construction implementation;
+	private MacroInput[] inputRestrictions;
 
 	// macro construction, its input and output used by this algo
 	private GeoElement[] macroInput;
@@ -105,10 +108,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		super(cons, add);
 
 		this.input = input;
-		this.macro = macro;
-
-		this.macroInput = macro.getMacroInput();
-		this.macroOutput = macro.getMacroOutput();
+		bindImplementation(macro);
 
 		// register algorithm with macro
 		macro.getOwner().registerAlgorithm(this);
@@ -134,7 +134,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		}
 
 		// check if macro construction has euclidianAlgos
-		if (macro.getMacroConstruction().getEuclidianViewCECount() > 0) {
+		if (implementation.getEuclidianViewCECount() > 0) {
 			cons.registerEuclidianViewCE(this);
 		}
 
@@ -206,14 +206,39 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		return macro;
 	}
 
+	private void bindImplementation(Macro construction) {
+		macro = construction;
+		implementation = construction.getMacroConstruction();
+		inputRestrictions = construction.copyInputRestrictions();
+		macroInput = construction.getMacroInput();
+		macroOutput = construction.getMacroOutput();
+	}
+
+	private void refreshEditedImplementation() {
+		Macro current = macro.getOwner().getBranch(macro.getBranchId());
+		if (current != null && (current != macro || current.getMacroConstruction() != implementation)) {
+			bindImplementation(current);
+			initMap();
+		}
+	}
+
 	@Override
 	public final void compute() {
 		try {
+			refreshEditedImplementation();
+			for (int i = 0; i < input.length; i++) {
+				if (!inputRestrictions[i].matches(input[i])) {
+					for (GeoElement geo : getOutput()) {
+						geo.setUndefined();
+					}
+					return;
+				}
+			}
 			// set macro geos to algo geos state
 			setMacroConstructionState();
 
 			// update all algorithms of macro-construction
-			macro.getMacroConstruction().updateAllAlgorithms();
+			implementation.updateAllAlgorithms();
 			boolean pointsChanged = false;
 			for (int i = 0; i < macroOutput.length; i++) {
 				GeoElement geoPoint = macroOutput[i];
@@ -231,7 +256,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 				}
 			}
 			if (pointsChanged) {
-				macro.getMacroConstruction().updateAllAlgorithms();
+				implementation.updateAllAlgorithms();
 			}
 			// set algo geos to macro geos state
 			getMacroConstructionState();
@@ -585,7 +610,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		// left tree
 		if (left.isGeoElement()) {
 			GeoElement referencedGeo = (GeoElement) left;
-			if (macro.isInMacroConstruction(referencedGeo)) {
+			if (referencedGeo.toGeoElement().getConstruction() == implementation) {
 				return getAlgoGeo(referencedGeo);
 			}
 		}
@@ -627,6 +652,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 	 *            desired homogeneous z-coord
 	 */
 	public void setCoords(GeoPoint geoPoint, double x, double y, double z) {
+		refreshEditedImplementation();
 		if (!isChangeable(geoPoint)) {
 			return;
 		}
@@ -638,7 +664,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		setMacroConstructionState();
 
 		// update all algorithms of macro-construction
-		macro.getMacroConstruction().updateAllAlgorithms();
+		implementation.updateAllAlgorithms();
 
 		// set algo geos to macro geos state
 		for (Entry<GeoElementND, GeoElement> entry : macroToAlgoMap.entrySet()) {
@@ -651,7 +677,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 				geoPoint.updateCoords();
 			}
 		}
-		macro.getMacroConstruction().updateAllAlgorithms();
+		implementation.updateAllAlgorithms();
 		getMacroConstructionState();
 		ArrayList<GeoElement> outputList = new ArrayList<>(getOutputLength());
 		for (int i = 0; i < getOutputLength(); i++) {

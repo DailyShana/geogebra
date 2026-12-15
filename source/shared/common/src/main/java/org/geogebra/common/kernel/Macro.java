@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.geogebra.common.GeoGebraConstants;
 import org.geogebra.common.io.XMLParseException;
@@ -63,6 +65,7 @@ public class Macro {
 	private String[] macroInputLabels;
 	private String[] macroOutputLabels;
 	private TestGeo[] inputTypes;
+	private MacroInput[] inputRestrictions;
 	private MacroSignature primarySignature;
 	private final List<MacroSignature> additionalSignatures = new ArrayList<>();
 	private final Map<Integer, Branch> branches = new LinkedHashMap<>();
@@ -191,6 +194,8 @@ public class Macro {
 
 		// init inputTypes array
 		inputTypes = new TestGeo[macroInput.length];
+		inputRestrictions = new MacroInput[macroInput.length];
+		Arrays.fill(inputRestrictions, MacroInput.ANY);
 		for (int i = 0; i < macroInput.length; i++) {
 			inputTypes[i] = TestGeo.getSpecificTest(macroInput[i]);
 		}
@@ -613,6 +618,24 @@ public class Macro {
 		return signatures;
 	}
 
+	public MacroInput getInputRestriction(int slot) {
+		return inputRestrictions[slot];
+	}
+
+	/** Sets the restriction on a draft or newly loaded construction. */
+	public void setInputRestriction(int slot, MacroInput restriction) {
+		if (!restriction.equals(MacroInput.ANY)
+				&& !restriction.equals(MacroInput.specific(macroInput[slot]))) {
+			throw new IllegalArgumentException("Input restriction does not match the sample");
+		}
+		inputRestrictions[slot] = restriction;
+	}
+
+	/** @return a copy of this construction's input restrictions */
+	public MacroInput[] copyInputRestrictions() {
+		return inputRestrictions.clone();
+	}
+
 	public List<MacroSignature> getAdditionalSignatures() {
 		return List.copyOf(additionalSignatures);
 	}
@@ -630,6 +653,32 @@ public class Macro {
 	}
 
 	/**
+	 * Appends a complete set of drafts or leaves the current tool intact.
+	 * @param signatures signatures to append
+	 * @return whether the drafts passed signature validation
+	 * @throws MacroException if a draft could not be copied
+	 */
+	public boolean addSignatures(List<MacroSignature> signatures) throws MacroException {
+		int oldCount = additionalSignatures.size();
+		Set<Integer> oldBranches = Set.copyOf(branches.keySet());
+		boolean complete = false;
+		try {
+			for (MacroSignature signature : signatures) {
+				if (!addSignature(signature)) {
+					return false;
+				}
+			}
+			complete = true;
+			return true;
+		} finally {
+			if (!complete) {
+				additionalSignatures.subList(oldCount, additionalSignatures.size()).clear();
+				branches.keySet().retainAll(oldBranches);
+			}
+		}
+	}
+
+	/**
 	 * Restores saved signatures, including older signatures with overlapping canvas selections.
 	 * @param signature saved signature
 	 * @return whether a distinct signature was restored
@@ -641,16 +690,92 @@ public class Macro {
 		}
 		Macro template = signature.getTool();
 		if (template.getOwner() != this) {
-			int id = branches.size() + 1;
-			while (branches.containsKey(id)) {
-				id++;
-			}
+			int id = nextBranchId();
 			Branch branch = loadBranch(id, template.snapshotXML());
 			signature = signature.withTool(branch.implementation());
 			branches.put(id, branch);
 		}
 		additionalSignatures.add(signature);
 		return true;
+	}
+
+	private int nextBranchId() {
+		int id = branches.size() + 1;
+		while (branches.containsKey(id)) {
+			id++;
+		}
+		return id;
+	}
+
+	/**
+	 * Replaces the construction from one editing window. Saved calls keep their branch IDs and
+	 * their canonical argument order.
+	 * @param selected signature that was opened
+	 * @param draft replacement construction
+	 * @param canvas whether this tool should be available for point-and-click use
+	 * @return whether the replacement is compatible with the tool
+	 * @throws MacroException if the replacement cannot be loaded
+	 */
+	public boolean replaceSignature(MacroSignature selected, Macro draft, boolean canvas)
+			throws MacroException {
+		MacroSignature replacement = draft.primarySignature;
+		if (!getSignatures().contains(selected) || usingAlgos.stream().anyMatch(algo ->
+				algo instanceof AlgoMacro call
+						&& call.getMacro().getBranchId() == selected.getTool().getBranchId())
+				&& !compatible(selected, replacement)) {
+			return false;
+		}
+		List<MacroSignature> combined = getSignatures();
+		combined.set(combined.indexOf(selected), replacement);
+		if (combined.stream().anyMatch(other -> other != replacement && replacement.hasSameTypes(other))
+				|| canvas && hasCanvasConflicts(combined)) {
+			return false;
+		}
+		if (selected == primarySignature) {
+			replacePrimaryConstruction(draft);
+		} else {
+			Macro oldBranch = selected.getTool();
+			int id = oldBranch.getBranchId();
+			if (id == 0 || !selected.getOrder().equals(oldBranch.primarySignature.getOrder())
+					|| additionalSignatures.stream().anyMatch(signature ->
+							signature != selected && signature.getTool() == oldBranch)) {
+				id = nextBranchId();
+			}
+			Branch branch = loadBranch(id, draft.snapshotXML());
+			branches.put(id, branch);
+			additionalSignatures.set(additionalSignatures.indexOf(selected),
+					branch.implementation().primarySignature);
+		}
+		return true;
+	}
+
+	private void replacePrimaryConstruction(Macro draft) throws MacroException {
+		XMLStringBuilder xml = new XMLStringBuilder();
+		xml.appendXMLHeader();
+		xml.startOpeningTag("geogebra", 0)
+				.attrRaw("format", GeoGebraConstants.XML_FILE_FORMAT).endTag();
+		xml.append(draft.macroConsXML);
+		xml.closeTag("geogebra");
+		Construction construction = createMacroConstruction(xml.toString());
+
+		// Detach old permutations so changing this draft does not edit other signatures.
+		if (additionalSignatures.stream().anyMatch(signature -> signature.getTool() == this)) {
+			int id = nextBranchId();
+			Branch old = loadBranch(id, snapshotXML());
+			branches.put(id, old);
+			additionalSignatures.replaceAll(signature -> signature.getTool() == this
+					? signature.withTool(old.implementation()) : signature);
+		}
+		initMacro(construction, draft.macroInputLabels, draft.macroOutputLabels);
+		inputRestrictions = draft.inputRestrictions.clone();
+	}
+
+	private static boolean compatible(MacroSignature previous, MacroSignature replacement) {
+		GeoElement[] before = previous.getTool().macroOutput;
+		GeoElement[] after = replacement.getTool().macroOutput;
+		return previous.hasSameTypes(replacement) && before.length == after.length
+				&& IntStream.range(0, before.length)
+						.allMatch(i -> before[i].getGeoClassType() == after[i].getGeoClassType());
 	}
 
 	/**
@@ -890,7 +1015,7 @@ public class Macro {
 				sb.append(", ");
 			}
 			sb.append('<');
-			sb.append(macroInput[i].translatedTypeString());
+			sb.append(inputRestrictions[i].describe(macroInput[i], inputTypes[i]));
 			sb.append('>');
 		}
 		sb.append(" )");
@@ -929,6 +1054,10 @@ public class Macro {
 				.attr("useDefaultOutputStyle", useDefaultOutputStyle);
 		if (viewId != null) {
 			sb.attr("viewId", viewId);
+		}
+		if (Arrays.stream(inputRestrictions).anyMatch(input -> !input.equals(MacroInput.ANY))) {
+			sb.attr("inputRestrictions", Arrays.stream(inputRestrictions).map(MacroInput::encode)
+					.collect(Collectors.joining(",")));
 		}
 		sb.endTag();
 
@@ -975,18 +1104,18 @@ public class Macro {
 	 * @return true iff this macro should be shown in toolbar
 	 */
 	public final boolean isShowInToolBar() {
-		if (!showInToolBar) {
-			return false;
-		}
-		List<MacroSignature> signatures = getSignatures();
+		return showInToolBar && !hasCanvasConflicts(getSignatures());
+	}
+
+	private static boolean hasCanvasConflicts(List<MacroSignature> signatures) {
 		for (int i = 0; i < signatures.size(); i++) {
 			for (int j = i + 1; j < signatures.size(); j++) {
 				if (signatures.get(i).conflictsOnCanvas(signatures.get(j))) {
-					return false;
+					return true;
 				}
 			}
 		}
-		return true;
+		return false;
 	}
 
 	/**

@@ -28,6 +28,7 @@ import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -40,6 +41,8 @@ import org.geogebra.common.gui.dialog.ToolManagerDialogModel;
 import org.geogebra.common.gui.dialog.ToolManagerDialogModel.ToolManagerDialogListener;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroSignature;
+import org.geogebra.common.main.MyError.Errors;
 import org.geogebra.common.util.FileExtensions;
 import org.geogebra.common.util.debug.Log;
 import org.geogebra.desktop.gui.ToolNameIconPanelD;
@@ -261,24 +264,34 @@ public class ToolManagerDialogD extends Dialog implements ToolManagerDialogListe
 			return;
 		}
 
-		for (Object s : sel) {
-			final Macro macro = (Macro) s;
-			Thread runner = new Thread(() -> {
+		for (Object item : sel) {
+			Macro macro = (Macro) item;
+			List<MacroSignature> signatures = macro.getSignatures();
+			JComboBox<String> choice = new JComboBox<>(signatures.stream()
+					.map(MacroSignature::describeConstruction).toArray(String[]::new));
+			if (signatures.size() > 1 && JOptionPane.showConfirmDialog(this, choice,
+					loc.getMenu("Tool.InputSignatures"), JOptionPane.OK_CANCEL_OPTION)
+					!= JOptionPane.OK_OPTION) {
+				continue;
+			}
+			MacroSignature signature = signatures.get(choice.getSelectedIndex());
+			SwingUtilities.invokeLater(() -> {
 				app.setWaitCursor();
-				// avoid deadlock with current app
-				SwingUtilities.invokeLater(() -> {
-					GeoGebraFrame newFrame = ((GeoGebraFrame) app.getFrame()).createNewWindow(null, macro);
-					newFrame.setTitle(macro.getCommandName());
-					byte[] byteArray = app.getMacrosBefore(macro);
-					newFrame.getApplication().loadMacroFileFromByteArray(byteArray, false);
-					newFrame.getApplication().openEditMacro(macro);
+				try {
+					byte[] dependencies = app.getEditingDependencies(signature);
+					if (dependencies == null) {
+						app.showError(Errors.LoadFileFailed);
+						return;
+					}
+					GeoGebraFrame frame = ((GeoGebraFrame) app.getFrame()).createNewWindow(null, macro);
+					frame.setTitle(macro.getToolOrCommandName() + " " + signature.describe());
+					frame.getApplication().loadMacroFileFromByteArray(dependencies, false);
+					frame.getApplication().openEditSignature(signature);
+				} finally {
 					app.setDefaultCursor();
-				});
+				}
 			});
-			runner.start();
-
-			this.setVisible(false);
-			this.dispose();
+			dispose();
 		}
 	}
 

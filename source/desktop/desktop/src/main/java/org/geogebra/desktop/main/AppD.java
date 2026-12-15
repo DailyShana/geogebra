@@ -140,6 +140,7 @@ import org.geogebra.common.jre.util.Base64;
 import org.geogebra.common.kernel.Construction;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.commands.CommandDispatcher;
 import org.geogebra.common.kernel.geos.AnimationExportSlider;
 import org.geogebra.common.kernel.geos.GeoElement;
@@ -237,6 +238,7 @@ public class AppD extends App implements KeyEventDispatcher, AppDI {
 	 */
 	protected CommandLineArguments cmdArgs;
 
+	private MacroSignature editSignature;
 	private DefaultSettings defaultSettings;
 
 	// ==============================================================
@@ -3080,6 +3082,32 @@ public class AppD extends App implements KeyEventDispatcher, AppDI {
 			previousMacros.add(macro);
 		}
 		return getMacroFileAsByteArray(previousMacros);
+	}
+
+
+	/** Opens one signature's sample construction in this editing window. */
+	public void openEditSignature(MacroSignature signature) {
+		editSignature = signature;
+		openEditMacro(signature.getTool());
+	}
+
+	public MacroSignature getEditSignature() {
+		return editSignature;
+	}
+
+	/** @return the tools and images needed to reconstruct a signature in an editing window */
+	public byte[] getEditingDependencies(MacroSignature signature) {
+		Macro implementation = signature.getTool();
+		ArrayList<Macro> dependencies = implementation.getUsedMacros();
+		try {
+			ByteArrayOutputStream stream = new ByteArrayOutputStream();
+			getXMLio().writeMacroStream(stream, dependencies == null ? new ArrayList<>()
+					: dependencies, new ArrayList<>(java.util.List.of(implementation)));
+			return stream.toByteArray();
+		} catch (IOException e) {
+			Log.debug(e);
+			return null;
+		}
 	}
 
 	private byte[] getMacroFileAsByteArray(ArrayList<Macro> macros) {
