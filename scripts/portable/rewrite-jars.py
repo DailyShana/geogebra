@@ -128,12 +128,18 @@ def main():
     configuration.write_text("\n".join(lines), encoding="utf-8")
     log_path = args.output / "proguard.log"
     with log_path.open("w", encoding="utf-8") as log:
+        # The shrinker recursively follows class and method references.
         result = subprocess.run(
-            [str(java.resolve()), "-Xmx3g", "-jar", str(tool), "@" + str(configuration.resolve())],
+            [str(java.resolve()), "-Xmx3g", "-Xss4m", "-jar", str(tool),
+             "@" + str(configuration.resolve())],
             stdout=log, stderr=subprocess.STDOUT, check=False,
         )
     if result.returncode:
-        print("\n".join(log_path.read_text(errors="replace").splitlines()[-40:]), file=sys.stderr)
+        lines = log_path.read_text(errors="replace").splitlines()
+        first_frame = next((index for index, line in enumerate(lines)
+                            if line.startswith("\tat ")), None)
+        start = max(0, first_frame - 1 if first_frame is not None else len(lines) - 40)
+        print("\n".join(lines[start:start + 40]), file=sys.stderr)
         raise SystemExit(f"ProGuard failed ({result.returncode})")
     if any(not (args.output / name).is_file() for name in APPLICATION_JARS):
         raise SystemExit("ProGuard succeeded but application JARs are missing")
