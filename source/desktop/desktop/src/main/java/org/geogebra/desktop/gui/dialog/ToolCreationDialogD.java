@@ -22,7 +22,9 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -55,7 +57,8 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
-import javax.swing.SwingUtilities;
+import javax.swing.JViewport;
+import javax.swing.Scrollable;
 import javax.swing.border.BevelBorder;
 import javax.swing.event.ListDataListener;
 import javax.swing.event.ListDataEvent;
@@ -87,6 +90,7 @@ import org.geogebra.desktop.main.LocalizationD;
  */
 public class ToolCreationDialogD extends Dialog implements GeoElementSelectionListener {
 	private static final long serialVersionUID = 1L;
+	private static Dimension lastDialogSize;
 	private final AppD app;
 	private final LocalizationD loc;
 	/** tabs */
@@ -109,6 +113,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	private JRadioButton selectInput;
 	private JRadioButton selectOutput;
 	private boolean switchingDraft;
+	private Dimension restoredSize;
 	private final Map<GeoElement, MacroInput> restrictions = new IdentityHashMap<>();
 
 	private record Draft(GeoElement[] inputs, GeoElement[] outputs,
@@ -131,10 +136,20 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		}
 		refreshSignature();
 		signatures.setSelectedIndex(0);
+		pack();
+		restoreDialogSize();
+		setLocationRelativeTo(app.getFrame());
 	}
 
 	@Override
 	public void setVisible(boolean flag) {
+		if (!flag && isVisible()) {
+			Dimension size = getSize();
+			if (!size.equals(restoredSize)) {
+				lastDialogSize = size;
+				restoredSize = size;
+			}
+		}
 		super.setVisible(flag);
 
 		if (flag) {
@@ -558,22 +573,82 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 			JPanel signaturePanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
 			signaturePanel.add(addSignatureButton);
 			nameAndIcon.add(signaturePanel, BorderLayout.SOUTH);
-			tabbedPane.addTab(loc.getMenu("Tool.InputOutput"), createConstructionPanel());
+			JScrollPane construction = new JScrollPane(createConstructionPanel(),
+					JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+					JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+			construction.setBorder(null);
+			tabbedPane.addTab(loc.getMenu("Tool.InputOutput"), construction);
 			tabbedPane.addTab(loc.getMenu("NameIcon"), null, nameAndIcon, null);
 
 			app.setComponentOrientation(this);
 
 			setResizable(true);
-			pack();
-			// center
-			setLocationRelativeTo(app.getFrame());
 		} catch (Exception e) {
 			Log.debug(e);
 		}
 	}
 
+	private void restoreDialogSize() {
+		Dimension size = lastDialogSize == null ? getSize() : lastDialogSize;
+		GraphicsConfiguration display = getGraphicsConfiguration();
+		Rectangle bounds = display.getBounds();
+		Insets insets = getToolkit().getScreenInsets(display);
+		int availableWidth = bounds.width - insets.left - insets.right;
+		int availableHeight = bounds.height - insets.top - insets.bottom;
+		Dimension minimum = getMinimumSize();
+		setMinimumSize(new Dimension(Math.min(minimum.width, availableWidth),
+				Math.min(minimum.height, availableHeight)));
+		setSize(Math.min(Math.max(size.width, minimum.width), availableWidth),
+				Math.min(Math.max(size.height, minimum.height), availableHeight));
+		restoredSize = getSize();
+	}
+
+	// On smaller displays, keep the controls reachable by scrolling the construction page.
+	private static final class ConstructionPanel extends JPanel implements Scrollable {
+		private ConstructionPanel() {
+			super(new BorderLayout(4, 4));
+		}
+
+		@Override
+		public Dimension getMinimumSize() {
+			Dimension minimum = super.getMinimumSize();
+			// BorderLayout reserves the preferred height of the header before laying out the split.
+			Component header = ((BorderLayout) getLayout()).getLayoutComponent(BorderLayout.NORTH);
+			minimum.height += header.getPreferredSize().height - header.getMinimumSize().height;
+			return minimum;
+		}
+
+		@Override
+		public Dimension getPreferredScrollableViewportSize() {
+			return getPreferredSize();
+		}
+
+		@Override
+		public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation,
+				int direction) {
+			return getFontMetrics(getFont()).getHeight();
+		}
+
+		@Override
+		public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation,
+				int direction) {
+			return visibleRect.height;
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportWidth() {
+			return true;
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportHeight() {
+			return getParent() instanceof JViewport viewport
+					&& viewport.getHeight() >= getMinimumSize().height;
+		}
+	}
+
 	private JPanel createConstructionPanel() {
-		JPanel page = new JPanel(new BorderLayout(4, 4));
+		JPanel page = new ConstructionPanel();
 		JPanel overview = new JPanel(new BorderLayout(4, 4));
 		JPanel signatureActions = new JPanel(new FlowLayout(FlowLayout.LEADING));
 		signatureActions.add(new JLabel(loc.getMenu("Tool.InputSignatures")));
@@ -624,11 +699,14 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		JPanel inputPanel = createInputPanel();
 		JPanel outputPanel = buildInputOutputPanel(loc, outputList, cbOutputAddList, true, false,
 				null, selectOutput);
-		JSplitPane lists = new JSplitPane(JSplitPane.VERTICAL_SPLIT, inputPanel, outputPanel);
+		JSplitPane lists = new JSplitPane(JSplitPane.VERTICAL_SPLIT, inputPanel, outputPanel) {
+			@Override
+			public Dimension getPreferredSize() {
+				return new Dimension(510, Math.max(395, super.getPreferredSize().height));
+			}
+		};
 		lists.setResizeWeight(0.55);
 		lists.setBorder(null);
-		lists.setPreferredSize(new Dimension(510, 395));
-		SwingUtilities.invokeLater(() -> lists.setDividerLocation(0.54));
 		page.add(lists, BorderLayout.CENTER);
 		ListDataListener changes = new ListDataListener() {
 			@Override public void intervalAdded(ListDataEvent e) { refreshSignature(); }
