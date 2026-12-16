@@ -199,8 +199,8 @@ public class MacroManager {
 		if (!visited.add(macro)) {
 			return;
 		}
-		if (macro.getUsedMacros() != null) {
-			for (Macro used : macro.getUsedMacros()) {
+		if (macro.getPublicDependencies() != null) {
+			for (Macro used : macro.getPublicDependencies()) {
 				addDependencies(used, all, visited);
 			}
 		}

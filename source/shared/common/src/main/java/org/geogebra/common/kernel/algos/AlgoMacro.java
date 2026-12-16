@@ -28,6 +28,7 @@ import org.geogebra.common.kernel.FixedPathRegionAlgo;
 import org.geogebra.common.kernel.Locateable;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroInput;
+import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.Path;
 import org.geogebra.common.kernel.PathParameter;
 import org.geogebra.common.kernel.StringTemplate;
@@ -56,6 +57,7 @@ import org.geogebra.common.util.debug.Log;
 public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedPathRegionAlgo {
 
 	private Macro macro;
+	private MacroSignature invokedSignature;
 	private Construction implementation;
 	private MacroInput[] inputRestrictions;
 
@@ -182,13 +184,33 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 
 	@Override
 	protected GeoElementND getDefinitionInput(int index) {
-		return getInput(macro.getCommandInputSlot(index));
+		return getInput(invokedSignature == null ? macro.getCommandInputSlot(index)
+				: invokedSignature.slot(index));
+	}
+
+	public void setSignatureOrder(String order) {
+		if (order != null) {
+			try {
+				invokedSignature = MacroSignature.parse(macro, order);
+			} catch (IllegalArgumentException e) {
+				Log.debug(e);
+			}
+		}
+	}
+
+	/** @return whether this call may have used the selected signature */
+	public boolean usesSignature(MacroSignature signature) {
+		return macro == signature.getTool()
+				&& (invokedSignature == null || invokedSignature.getOrder().equals(signature.getOrder()));
 	}
 
 	@Override
 	protected void appendCommandAttributes(XMLStringBuilder sb) {
 		if (macro.getBranchId() != 0) {
 			sb.attr("macroBranch", macro.getBranchId());
+		}
+		if (invokedSignature != null) {
+			sb.attr("macroOrder", invokedSignature.getOrder());
 		}
 	}
 

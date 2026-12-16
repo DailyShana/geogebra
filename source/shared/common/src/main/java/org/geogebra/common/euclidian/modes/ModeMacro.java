@@ -60,8 +60,8 @@ public class ModeMacro {
 		if (candidates.size() == 1) {
 			MacroSignature signature = candidates.get(0);
 			if (ec.selGeos() == signature.size()) {
-				GeoElement[] res = kernel.useMacro(null, signature.getTool(),
-						signature.orderedInputs(ec.getSelectedGeos()), macro.usesDefaultOutputStyle());
+				GeoElement[] res = kernel.useMacro(null, signature, ec.getSelectedGeos(),
+						macro.usesDefaultOutputStyle());
 				if (res != null && macro.getSharedOutputStyle(
 						kernel.getConstruction().getConstructionDefaults()) != null) {
 					ec.memorizeJustCreatedGeos(res);

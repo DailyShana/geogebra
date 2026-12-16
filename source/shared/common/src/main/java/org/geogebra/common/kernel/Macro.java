@@ -67,6 +67,8 @@ public class Macro {
 	private TestGeo[] inputTypes;
 	private MacroInput[] inputRestrictions;
 	private MacroSignature primarySignature;
+	private boolean primarySignatureDisabled;
+	private String embeddedDependencies;
 	private final List<MacroSignature> additionalSignatures = new ArrayList<>();
 	private final Map<Integer, Branch> branches = new LinkedHashMap<>();
 	private Macro owner;
@@ -554,7 +556,7 @@ public class Macro {
 		xml.appendXMLHeader();
 		xml.startOpeningTag("geogebra", 0)
 				.attrRaw("format", GeoGebraConstants.XML_FILE_FORMAT).endTag();
-		MacroManager.withDependencies(getUsedMacros()).forEach(tool -> tool.getXML(xml));
+		MacroManager.withDependencies(getPublicDependencies()).forEach(tool -> tool.getXML(xml));
 		// Copy the selected construction. Other signatures of the template are unrelated.
 		getXML(xml, null);
 		xml.closeTag("geogebra");
@@ -610,10 +612,12 @@ public class Macro {
 		return inputTypes;
 	}
 
-	/** @return the original signature followed by the alternatives in their configured order */
+	/** @return the enabled signatures in their configured order */
 	public List<MacroSignature> getSignatures() {
 		List<MacroSignature> signatures = new ArrayList<>(additionalSignatures.size() + 1);
-		signatures.add(primarySignature);
+		if (!primarySignatureDisabled) {
+			signatures.add(primarySignature);
+		}
 		signatures.addAll(additionalSignatures);
 		return signatures;
 	}
@@ -699,6 +703,22 @@ public class Macro {
 		return true;
 	}
 
+	/** @return the first conflicting pair, formatted for display, or an empty string */
+	public String findSignatureConflict(List<MacroSignature> incoming) {
+		List<MacroSignature> accepted = getSignatures();
+		boolean canvas = isShowInToolBar();
+		for (MacroSignature signature : incoming) {
+			for (MacroSignature existing : accepted) {
+				if (signature.hasSameTypes(existing)
+						|| canvas && signature.conflictsOnCanvas(existing)) {
+					return existing.describeConstruction() + "\n" + signature.describeConstruction();
+				}
+			}
+			accepted.add(signature);
+		}
+		return "";
+	}
+
 	private int nextBranchId() {
 		int id = branches.size() + 1;
 		while (branches.containsKey(id)) {
@@ -756,7 +776,12 @@ public class Macro {
 				.attrRaw("format", GeoGebraConstants.XML_FILE_FORMAT).endTag();
 		xml.append(draft.macroConsXML);
 		xml.closeTag("geogebra");
-		Construction construction = createMacroConstruction(xml.toString());
+		MacroKernel scope = kernel.newMacroKernel();
+		String dependencies = embeddedDependencies == null ? null : draft.dependencyXML();
+		if (dependencies != null) {
+			scope.loadLocalMacros(dependencies, false);
+		}
+		Construction construction = createMacroConstruction(scope, xml.toString());
 
 		// Detach old permutations so changing this draft does not edit other signatures.
 		if (additionalSignatures.stream().anyMatch(signature -> signature.getTool() == this)) {
@@ -768,6 +793,7 @@ public class Macro {
 		}
 		initMacro(construction, draft.macroInputLabels, draft.macroOutputLabels);
 		inputRestrictions = draft.inputRestrictions.clone();
+		embeddedDependencies = dependencies;
 	}
 
 	private static boolean compatible(MacroSignature previous, MacroSignature replacement) {
@@ -804,9 +830,79 @@ public class Macro {
 		return addSignature(draft.primarySignature);
 	}
 
-	public void removeSignature(MacroSignature signature) {
-		// Keep branches addressed by saved constructions and undo states.
-		additionalSignatures.remove(signature);
+	/** @return whether removing the signature leaves a usable tool and preserves live calls */
+	public boolean canRemoveSignature(MacroSignature signature) {
+		List<MacroSignature> signatures = getSignatures();
+		// Older calls identify their construction branch only.
+		return signatures.size() > 1 && signatures.contains(signature)
+				&& usingAlgos.stream().noneMatch(algo -> algo instanceof AlgoMacro call
+						&& call.usesSignature(signature));
+	}
+
+	/** @return whether the signature was removed */
+	public boolean removeSignature(MacroSignature signature) {
+		if (!canRemoveSignature(signature)) {
+			return false;
+		}
+		if (signature == primarySignature) {
+			primarySignatureDisabled = true;
+		} else {
+			additionalSignatures.remove(signature);
+		}
+		return true;
+	}
+
+	/** Controls whether the original construction participates in signature matching. */
+	public void setPrimarySignatureDisabled(boolean disabled) {
+		primarySignatureDisabled = disabled;
+	}
+
+	/** @return a standalone draft in the selected signature's argument order */
+	public Macro copySignature(MacroSignature signature, String commandName) throws MacroException {
+		Macro template = signature.getTool();
+		Macro copy = kernel.newMacroKernel().loadLocalMacros(template.snapshotXML(), false);
+		copy.kernel = kernel;
+		String[] labels = new String[signature.size()];
+		for (int i = 0; i < labels.length; i++) {
+			labels[i] = template.macroInputLabels[signature.slot(i)];
+		}
+		copy.initMacro(copy.macroCons, labels, copy.macroOutputLabels);
+		for (int i = 0; i < labels.length; i++) {
+			copy.inputRestrictions[i] = signature.restriction(i);
+		}
+		copy.embeddedDependencies = template.dependencyXML();
+		copy.setCommandName(commandName);
+		copy.setToolHelp(getToolHelp());
+		copy.setIconFileName(getIconFileName());
+		copy.setShowInToolBar(isShowInToolBar());
+		copy.setUseDefaultOutputStyle(usesDefaultOutputStyle());
+		copy.setCopyCaptionsAndVisibility(isCopyCaptionsAndVisibility());
+		copy.setViewId(getViewId());
+		return copy;
+	}
+
+	private String dependencyXML() {
+		List<Macro> dependencies = MacroManager.withDependencies(getUsedMacros());
+		if (dependencies.isEmpty()) {
+			return null;
+		}
+		XMLStringBuilder xml = new XMLStringBuilder();
+		xml.appendXMLHeader();
+		xml.startOpeningTag("geogebra", 0)
+				.attrRaw("format", GeoGebraConstants.XML_FILE_FORMAT).endTag();
+		dependencies.forEach(tool -> tool.getXML(xml));
+		xml.closeTag("geogebra");
+		return xml.toString();
+	}
+
+	/** Restores private dependencies before the main construction is read. */
+	public void readEmbeddedDependencies(MacroKernel scope, String xml) throws MacroException {
+		scope.loadLocalMacros(xml, false);
+		embeddedDependencies = xml;
+	}
+
+	List<Macro> getPublicDependencies() {
+		return embeddedDependencies == null ? getUsedMacros() : List.of();
 	}
 
 	/**
@@ -887,14 +983,9 @@ public class Macro {
 	 * @return string showing all needed types of this macro.
 	 */
 	public String getNeededTypesString() {
-		StringBuilder sb = new StringBuilder();
-		for (int i = 0; i < macroInput.length; ++i) {
-			sb.append(macroInput[i].translatedTypeString());
-			if (i != macroInput.length - 1) {
-				sb.append(", ");
-			}
-		}
-		return sb.toString();
+		return getSignatures().stream().map(MacroSignature::describe)
+				.map(text -> text.substring(1, text.length() - 1))
+				.collect(Collectors.joining(" / "));
 	}
 
 	/**
@@ -1006,23 +1097,23 @@ public class Macro {
 	@Override
 	public String toString() {
 		StringBuilder sb = new StringBuilder();
-		sb.append(cmdName);
-		sb.append("( ");
-
-		// input types
-		for (int i = 0; i < macroInput.length; ++i) {
-			if (i > 0) {
-				sb.append(", ");
+		if (!primarySignatureDisabled) {
+			sb.append(cmdName).append("( ");
+			for (int i = 0; i < macroInput.length; i++) {
+				if (i > 0) {
+					sb.append(", ");
+				}
+				sb.append('<').append(inputRestrictions[i].describe(macroInput[i], inputTypes[i]))
+						.append('>');
 			}
-			sb.append('<');
-			sb.append(inputRestrictions[i].describe(macroInput[i], inputTypes[i]));
-			sb.append('>');
+			sb.append(" )");
 		}
-		sb.append(" )");
 		for (MacroSignature signature : additionalSignatures) {
-			sb.append('\n').append(cmdName).append(signature.describe());
+			if (!sb.isEmpty()) {
+				sb.append('\n');
+			}
+			sb.append(cmdName).append(signature.describe());
 		}
-
 		return sb.toString();
 	}
 
@@ -1052,6 +1143,12 @@ public class Macro {
 				.attr("showInToolBar", isShowInToolBar())
 				.attr("copyCaptions", copyCaptions)
 				.attr("useDefaultOutputStyle", useDefaultOutputStyle);
+		if (signatureSource != null && signatureSource.primarySignatureDisabled) {
+			sb.attr("primarySignatureDisabled", true);
+		}
+		if (embeddedDependencies != null) {
+			sb.attr("embeddedDependencies", embeddedDependencies);
+		}
 		if (viewId != null) {
 			sb.attr("viewId", viewId);
 		}
@@ -1200,23 +1297,20 @@ public class Macro {
 	 *         and tools that keep the template style
 	 */
 	public GeoElement getSharedOutputStyle(ConstructionDefaults defaults) {
-		if (!useDefaultOutputStyle || macroOutput.length == 0) {
+		if (!useDefaultOutputStyle) {
 			return null;
 		}
-		GeoElement first = macroOutput[0];
-		GeoElement style = defaults.getMacroOutputStyle(first);
-		for (int i = 1; i < macroOutput.length; i++) {
-			if (macroOutput[i].getGeoClassType() != first.getGeoClassType()
-					|| defaults.getMacroOutputStyle(macroOutput[i]) != style) {
-				return null;
-			}
+		List<GeoElement> outputs = getSignatures().stream()
+				.flatMap(signature -> Arrays.stream(signature.getTool().getMacroOutput())).toList();
+		if (outputs.isEmpty()) {
+			return null;
 		}
-		for (MacroSignature signature : additionalSignatures) {
-			for (GeoElement output : signature.getTool().getMacroOutput()) {
-				if (output.getGeoClassType() != first.getGeoClassType()
-						|| defaults.getMacroOutputStyle(output) != style) {
-					return null;
-				}
+		GeoElement first = outputs.get(0);
+		GeoElement style = defaults.getMacroOutputStyle(first);
+		for (GeoElement output : outputs) {
+			if (output.getGeoClassType() != first.getGeoClassType()
+					|| defaults.getMacroOutputStyle(output) != style) {
+				return null;
 			}
 		}
 		return style;

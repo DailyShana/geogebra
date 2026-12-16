@@ -345,23 +345,25 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	}
 
 	private List<Macro> signatureTargets() {
-		return app.getKernel().hasMacros() ? app.getKernel().getAllMacros().stream()
-				.filter(tool -> preparedSignatures.stream().noneMatch(signature ->
-						tool.getSignatures().stream().anyMatch(signature::hasSameTypes)))
-				.toList() : List.of();
+		return app.getKernel().hasMacros() ? app.getKernel().getAllMacros() : List.of();
 	}
 
 	private void addAsSignature() {
 		List<Macro> targets = signatureTargets();
-		JComboBox<String> choice = new JComboBox<>(targets.stream()
-				.map(Macro::getToolOrCommandName).toArray(String[]::new));
-		if (targets.isEmpty() || JOptionPane.showConfirmDialog(this, choice,
-				loc.getMenu("Tool.AddAsSignature"), JOptionPane.OK_CANCEL_OPTION)
-				!= JOptionPane.OK_OPTION) {
+		if (!targets.isEmpty()) {
+			ToolManagerDialogD.chooseTarget(app, this, targets, this::appendToTool);
+		}
+	}
+
+	private void appendToTool(Macro target) {
+		String conflict = target.findSignatureConflict(preparedSignatures);
+		if (!conflict.isEmpty()) {
+			app.showError(Errors.ToolCreationFailed,
+					loc.getMenu("Tool.ConflictingSignatures") + "\n" + conflict);
 			return;
 		}
 		try {
-			if (targets.get(choice.getSelectedIndex()).addSignatures(preparedSignatures)) {
+			if (target.addSignatures(preparedSignatures)) {
 				app.setUnsaved();
 				app.updateStyleBars();
 				closeDialog();

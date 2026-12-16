@@ -187,6 +187,11 @@ public class MacroKernel extends Kernel {
 		return localMacros.getMacro(localMacros.getMacroNumber() - 1);
 	}
 
+	/** @return whether macro lookups use a private scope */
+	public boolean hasLocalMacros() {
+		return localMacros != null;
+	}
+
 	/**
 	 * Returns the macro object for the given macro name. Note: null may be
 	 * returned.

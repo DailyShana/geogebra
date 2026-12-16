@@ -71,6 +71,7 @@ public class Command extends ValidExpression implements ReplaceChildrenByValues,
 	private GeoElementND[] evalGeos; // evaluated Elements
 	private Macro macro; // command may correspond to a macro
 	private boolean savedMacroCall;
+	private String savedMacroOrder;
 	private boolean allowEvaluationForTypeCheck;
 	private StringBuilder sbToString;
 
@@ -836,6 +837,16 @@ public class Command extends ValidExpression implements ReplaceChildrenByValues,
 	public void setSavedMacro(Macro implementation) {
 		setMacro(implementation);
 		savedMacroCall = true;
+	}
+
+	/** Records the original selection order when reading a saved macro invocation. */
+	public void setSavedMacroOrder(String order) {
+		savedMacroOrder = order;
+	}
+
+	/** @return the original selection order, if available in the saved file */
+	public String getSavedMacroOrder() {
+		return savedMacroOrder;
 	}
 
 	/** @return whether this call already specifies the construction and its input order */

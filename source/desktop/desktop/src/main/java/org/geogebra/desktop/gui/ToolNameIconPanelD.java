@@ -396,6 +396,11 @@ public class ToolNameIconPanelD extends JPanel {
 			setFromMacro(macro1);
 		}
 
+		setEditingEnabled(enabled);
+	}
+
+	/** Enables or disables editing of the displayed tool settings. */
+	public void setEditingEnabled(boolean enabled) {
 		tfToolName.setEnabled(enabled);
 		tfCmdName.setEnabled(enabled);
 		tfToolHelp.setEnabled(enabled);

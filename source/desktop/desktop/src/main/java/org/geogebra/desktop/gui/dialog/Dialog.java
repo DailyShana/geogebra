@@ -17,6 +17,7 @@
 package org.geogebra.desktop.gui.dialog;
 
 import java.awt.Frame;
+import java.awt.Window;
 
 import javax.swing.JDialog;
 
@@ -38,6 +39,10 @@ public class Dialog extends JDialog {
 
 	public Dialog(Frame owner, String title, boolean modal) {
 		super(owner, title, modal);
+	}
+
+	protected Dialog(Window owner) {
+		super(owner);
 	}
 
 	@Override

@@ -52,7 +52,8 @@ public class MacroProcessor extends CommandProcessor {
 
 		List<MacroSignature> signatures = macro.getSignatures();
 		if (c.isSavedMacroCall() && macro.getInputTypes().length == arg.length) {
-			return kernel.useMacro(c.getLabels(), macro, arg, macro.usesDefaultOutputStyle());
+			return kernel.useMacro(c.getLabels(), macro, arg, macro.usesDefaultOutputStyle(),
+					c.getSavedMacroOrder());
 		}
 		if (!hasInputCount(signatures, arg.length) && arg.length > 0
 				&& arg[0] instanceof GeoPolygon polygon) {
@@ -79,7 +80,7 @@ public class MacroProcessor extends CommandProcessor {
 		if (match == null) {
 			throw new MyError(loc, Errors.IllegalArgument, macro.toString());
 		}
-		return kernel.useMacro(c.getLabels(), match.getTool(), match.orderedInputs(arg),
+		return kernel.useMacro(c.getLabels(), match, arg,
 				macro.usesDefaultOutputStyle());
 	}
 

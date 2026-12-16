@@ -284,11 +284,11 @@ class MacroSignaturesTest extends BaseUnitTest {
 		assertSame(importedAlternate, ((AlgoMacro) results[0].getParentAlgorithm()).getMacro());
 		String label = results[0].getLabelSimple();
 		assertTrue(imported.isUsed());
-		imported.removeSignature(imported.getAdditionalSignatures().get(0));
+		assertFalse(imported.removeSignature(imported.getAdditionalSignatures().get(0)));
 		assertTrue(getKernel().setMacroCommandName(imported, "RenamedTangents"));
 		getApp().getGgbApi().setBase64(getApp().getGgbApi().getBase64());
 		Macro reopened = getKernel().getMacro("RenamedTangents");
-		assertTrue(reopened.getAdditionalSignatures().isEmpty());
+		assertEquals(1, reopened.getAdditionalSignatures().size());
 		GeoElement restored = getKernel().lookupLabel(label);
 		assertSame(reopened, ((AlgoMacro) restored.getParentAlgorithm()).getMacro().getOwner());
 		assertTrue(restored.isDefined());
@@ -296,6 +296,70 @@ class MacroSignaturesTest extends BaseUnitTest {
 		getApp().getGgbApi().setCoords("D", 0, 5);
 		assertTrue(restored.isDefined());
 		assertNotEquals(equation, restored.toValueString(StringTemplate.defaultTemplate));
+	}
+
+	@Test
+	void rejectsWholeMergeIfOneOfTheIncomingSignaturesConflicts() throws Exception {
+		GeoElement point = add("A = (3, 3)");
+		GeoElement line = add("g: y = 0");
+		GeoElement circle = add("c: x^2 + y^2 = 1");
+		Macro target = tool("MergeTarget", point, circle, "Tangent(A,c)");
+		Macro source = tool("MergeSource", point, line, "Line(A,g)");
+		assertTrue(source.addSignatures(target.getSignatures()));
+		assertFalse(target.findSignatureConflict(source.getSignatures()).isEmpty());
+		assertFalse(target.addSignatures(source.getSignatures()));
+		assertEquals(1, target.getSignatures().size());
+		assertTrue(target.getBranches().isEmpty());
+		assertEquals(2, source.getSignatures().size());
+	}
+
+	@Test
+	void splitsAndRemovesThePrimarySignatureAndRestoresTheRemainingPermutation() throws Exception {
+		GeoElement point = add("A = (3, 3)");
+		GeoElement line = add("g: y = 0");
+		Macro tool = tool("CustomParallel", point, line, "Line(A,g)");
+		MacroSignature first = tool.getSignatures().get(0);
+		assertTrue(tool.addSignature(new MacroSignature(tool, 1, 0)));
+		Macro detached = tool.copySignature(first, "CustomParallel1");
+		assertTrue(tool.removeSignature(first));
+		assertFalse(tool.removeSignature(tool.getSignatures().get(0)));
+		getKernel().addMacro(detached);
+		getApp().getGgbApi().setBase64(getApp().getGgbApi().getBase64());
+		assertEquals(1, getKernel().getMacro("CustomParallel").getSignatures().size());
+		assertFalse(getApp().getGgbApi().evalCommand("CustomParallel(A,g)"));
+		assertTrue(evaluate("CustomParallel(g,A)")[0].isEqual(evaluate("CustomParallel1(A,g)")[0]));
+	}
+
+	@Test
+	void onlyTheUsedOrderIsProtectedAfterReopeningTheConstruction() throws Exception {
+		GeoElement point = add("A = (3, 3)");
+		GeoElement line = add("g: y = 0");
+		Macro tool = tool("CustomParallel", point, line, "Line(A,g)");
+		assertTrue(tool.addSignature(new MacroSignature(tool, 1, 0)));
+		String result = evaluate("CustomParallel(g,A)")[0].getLabelSimple();
+		getApp().getGgbApi().setBase64(getApp().getGgbApi().getBase64());
+		Macro reopened = getKernel().getMacro("CustomParallel");
+		assertFalse(reopened.removeSignature(reopened.getSignatures().get(1)));
+		assertTrue(reopened.removeSignature(reopened.getSignatures().get(0)));
+		assertFalse(getApp().getGgbApi().evalCommand("CustomParallel(A,g)"));
+		assertTrue(lookup(result).isEqual(evaluate("Line(A,g)")[0]));
+	}
+
+	@Test
+	void exportsSeparatedSignatureWithNestedPrivateDependencies() throws Exception {
+		GeoElement point = add("A = (3, 3)");
+		GeoElement line = add("g: y = 0");
+		GeoElement circle = add("c: x^2 + y^2 = 1");
+		Macro inner = tool("InnerParallel", point, line, "Line(A,g)");
+		Macro source = tool("OuterTangent", point, circle, "Tangent(A,c)");
+		Macro draft = tool("OuterParallel", point, line, "InnerParallel(A,g)");
+		assertTrue(source.addSignatures(draft.getSignatures()));
+		MacroSignature branch = source.getSignatures().get(1);
+		Macro detached = source.copySignature(branch, "SeparatedParallel");
+		getKernel().addMacro(detached);
+		importTool(exportTool(detached));
+		assertNull(getKernel().getMacro(inner.getCommandName() + "1"));
+		assertTrue(evaluate("SeparatedParallel1(A,g)")[0].isEqual(evaluate("Line(A,g)")[0]));
 	}
 
 	@Test

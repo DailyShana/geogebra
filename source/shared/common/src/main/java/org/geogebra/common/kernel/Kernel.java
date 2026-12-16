@@ -4449,8 +4449,22 @@ public class Kernel implements SpecialPointsListener, ConstructionStepper {
 	 */
 	public final GeoElement[] useMacro(String[] labels, Macro macro, GeoElement[] input,
 			boolean useDefaultOutputStyle) {
+		return useMacro(labels, macro, input, useDefaultOutputStyle, null);
+	}
+
+	/** Applies a signature and records its argument order on the resulting construction. */
+	public final GeoElement[] useMacro(String[] labels, MacroSignature signature, GeoElement[] input,
+			boolean useDefaultOutputStyle) {
+		return useMacro(labels, signature.getTool(), signature.orderedInputs(input),
+				useDefaultOutputStyle, signature.getOrder());
+	}
+
+	/** Restores the canonical inputs and optional signature order of a saved macro call. */
+	public final GeoElement[] useMacro(String[] labels, Macro macro, GeoElement[] input,
+			boolean useDefaultOutputStyle, String signatureOrder) {
 		try {
 			AlgoMacro algo = new AlgoMacro(cons, labels, macro, input, true, useDefaultOutputStyle);
+			algo.setSignatureOrder(signatureOrder);
 			return algo.getOutput();
 		} catch (Exception e) {
 			Log.debug(e);

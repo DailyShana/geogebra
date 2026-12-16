@@ -2567,6 +2567,7 @@ public class MyXMLHandler implements DocHandler {
 
 			// create macro and a kernel for it
 			macro = new Macro(kernel, myCmdName);
+			macro.setPrimarySignatureDisabled(parseBoolean(attrs.get("primarySignatureDisabled")));
 			macroInputRestrictions = attrs.get("inputRestrictions");
 			importedMacroName = StringUtil.toLowerCaseUS(cmdName);
 			String toolName = attrs.get("toolName");
@@ -2589,6 +2590,14 @@ public class MyXMLHandler implements DocHandler {
 
 			MacroKernel macroKernel = kernel.newMacroKernel();
 			macroKernel.setContinuous(false);
+			String dependencies = attrs.get("embeddedDependencies");
+			if (dependencies != null) {
+				try {
+					macro.readEmbeddedDependencies(macroKernel, dependencies);
+				} catch (MacroException e) {
+					errors.add("Invalid embedded dependencies for tool: " + myCmdName);
+				}
+			}
 
 			// we have to change the construction object temporarily so
 			// everything
@@ -2629,6 +2638,9 @@ public class MyXMLHandler implements DocHandler {
 				Log.debug(e);
 				errors.add("Invalid signature for tool: " + macro.getCommandName());
 			}
+		}
+		if (macro.getSignatures().isEmpty()) {
+			macro.setPrimarySignatureDisabled(false);
 		}
 		branchSignatures.clear();
 		importedMacros.put(importedMacroName, macro);
@@ -3260,6 +3272,7 @@ public class MyXMLHandler implements DocHandler {
 			}
 			if (tool != null) {
 				command.setSavedMacro(tool);
+				command.setSavedMacroOrder(attrs.get("macroOrder"));
 			}
 		} else {
 			errors.add("name missing in <command>");
@@ -3268,6 +3281,9 @@ public class MyXMLHandler implements DocHandler {
 	}
 
 	private Macro resolveMacro(String name) {
+		if (kernel instanceof MacroKernel scope && scope.hasLocalMacros()) {
+			return scope.getMacro(name);
+		}
 		Macro imported = importedMacros.get(StringUtil.toLowerCaseUS(name));
 		return imported == null ? kernel.getMacro(name) : imported;
 	}
