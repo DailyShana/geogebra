@@ -17,6 +17,7 @@
 package org.geogebra.desktop.euclidian;
 
 import static org.geogebra.common.euclidian.EuclidianConstants.MACRO_MODE_ID_OFFSET;
+import static org.geogebra.common.euclidian.EuclidianConstants.MODE_MOVE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -35,6 +36,7 @@ import org.geogebra.common.BaseUnitTest;
 import org.geogebra.common.awt.GColor;
 import org.geogebra.common.euclidian.EuclidianController;
 import org.geogebra.common.euclidian.Hits;
+import org.geogebra.common.euclidian.event.PointerEventType;
 import org.geogebra.common.euclidian.modes.MacroPreview;
 import org.geogebra.common.jre.headless.AppCommon;
 import org.geogebra.common.jre.headless.DialogManagerNoGui;
@@ -53,6 +55,7 @@ import org.geogebra.common.main.DialogManager;
 import org.geogebra.common.util.AsyncOperation;
 import org.geogebra.desktop.headless.AppDNoGui;
 import org.geogebra.desktop.main.LocalizationD;
+import org.geogebra.test.TestEvent;
 import org.junit.jupiter.api.Test;
 
 class MacroSignaturesTest extends BaseUnitTest {
@@ -133,6 +136,75 @@ class MacroSignaturesTest extends BaseUnitTest {
 		existing.getParentAlgorithm().compute();
 		assertTrue(existing.isEqual(perpendicular));
 		assertTrue(evaluate("EditParallel(g,A)")[0].isEqual(evaluate("Line(A,g)")[0]));
+	}
+
+	@Test
+	void switchingToolsRemovesNewInputPoints() throws Exception {
+		GeoElement a = add("A = (0, 0)");
+		GeoElement b = add("B = (2, 2)");
+		Macro tool = tool("CustomSegment", a, b, "Segment(A,B)");
+		getApp().setUndoActive(true);
+		var view = getApp().getEuclidianView1();
+		var controller = view.getEuclidianController();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		click(controller, 180, 160);
+		assertEquals(1, controller.selGeos());
+		GeoElement temporary = getApp().getSelectionManager().getSelectedGeoList().get(0);
+		assertNotSame(a, temporary);
+		assertNotSame(b, temporary);
+		String pointLabel = temporary.getLabelSimple();
+		view.setMode(MODE_MOVE, ModeSetter.TOOLBAR);
+		assertNull(lookup(pointLabel));
+		assertSame(a, lookup("A"));
+		assertSame(b, lookup("B"));
+	}
+
+	@Test
+	void completedToolKeepsItsInputPointsAndUndoesThemWithItsOutput() throws Exception {
+		GeoElement a = add("A = (0, 0)");
+		GeoElement b = add("B = (2, 2)");
+		Macro tool = tool("CustomSegment", a, b, "Segment(A,B)");
+		getApp().setUndoActive(true);
+		int initialSteps = getConstruction().steps();
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		var controller = view.getEuclidianController();
+		click(controller, 180, 160);
+		click(controller, 230, 175);
+		assertEquals(initialSteps + 3, getConstruction().steps());
+		view.setMode(MODE_MOVE, ModeSetter.TOOLBAR);
+		assertEquals(initialSteps + 3, getConstruction().steps());
+		getKernel().undo();
+		assertEquals(initialSteps, getConstruction().steps());
+	}
+
+	@Test
+	void panningRestoresPreviewAndKeepsPendingInput() throws Exception {
+		GeoElement a = add("A = (0, 0)");
+		GeoElement b = add("B = (2, 2)");
+		Macro tool = tool("CustomSegment", a, b, "Segment(A,B)");
+		getApp().setUndoActive(true);
+		int initialSteps = getConstruction().steps();
+		var view = getApp().getEuclidianView1();
+		int mode = MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool);
+		view.setMode(mode, ModeSetter.TOOLBAR);
+		var controller = view.getEuclidianController();
+		click(controller, 180, 160);
+		controller.setDraggingDelay(0);
+		controller.wrapMousePressed(panEvent(280, 210));
+		assertTrue(controller.isTemporaryMode());
+		controller.wrapMouseDragged(panEvent(300, 230), true);
+		controller.wrapMouseDragged(panEvent(300, 230), true);
+		controller.wrapMouseReleased(panEvent(300, 230));
+		assertTrue(view.getPreviewDrawable() instanceof MacroPreview preview
+				&& preview.isWaitingForPoint());
+		assertEquals(mode, view.getMode());
+		assertEquals(1, controller.selGeos());
+		assertEquals(initialSteps + 1, getConstruction().steps());
+		getKernel().undo();
+		assertEquals(initialSteps, getConstruction().steps());
+		assertEquals(0, controller.selGeos());
+		assertEquals(mode, view.getMode());
 	}
 
 	@Test
@@ -454,6 +526,21 @@ class MacroSignaturesTest extends BaseUnitTest {
 	private GeoElement[] evaluate(String command) {
 		return Arrays.stream(getKernel().getAlgebraProcessor().processAlgebraCommand(command, false))
 				.map(GeoElementND::toGeoElement).toArray(GeoElement[]::new);
+	}
+
+	private static TestEvent panEvent(int x, int y) {
+		return new TestEvent(x, y, PointerEventType.MOUSE, false) {
+			@Override
+			public boolean isShiftDown() {
+				return true;
+			}
+		};
+	}
+
+	private static void click(EuclidianController controller, int x, int y) {
+		TestEvent event = new TestEvent(x, y, PointerEventType.MOUSE, false);
+		controller.wrapMousePressed(event);
+		controller.wrapMouseReleased(event);
 	}
 
 	private static boolean click(EuclidianController controller, GeoElement geo) {

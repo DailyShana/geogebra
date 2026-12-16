@@ -316,6 +316,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	protected boolean highlightJustCreatedGeos = true;
 	protected int mode;
 	protected int oldMode;
+	private int viewModeBeforeTemporaryChange;
 	protected MoveMode moveMode = MoveMode.NONE;
 
 	protected boolean toggleModeChangedKernel = false;
@@ -9274,8 +9275,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 			if (hasNoHitsDisablingModeForShallMoveView(hits, event)
 					|| needsAxisZoom(hits, event)
 					|| specialMoveEvent(event)) {
-				temporaryMode = true;
-				oldMode = mode; // remember current mode
+				beginTemporaryMode();
 				if (!view.isXREnabled()) {
 					view.setMode(getModeForShallMoveView(event));
 				}
@@ -10392,7 +10392,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 		if (temporaryMode) {
 			// Michael Borcherds 2007-10-13 BEGIN
-			view.setMode(oldMode);
+			restoreViewMode(ModeSetter.TOOLBAR);
 			if (GlobalKeyDispatcher.isSpaceDown() || event.isShiftDown()) {
 				view.setCursor(EuclidianCursor.GRAB);
 			}
@@ -11682,9 +11682,20 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	}
 
 	private void setTempMode(int modePen) {
+		beginTemporaryMode();
+		view.setMode(modePen, ModeSetter.DOCK_PANEL);
+	}
+
+	/** Saves the controller mode for event handling and the view mode for restoration. */
+	protected final void beginTemporaryMode() {
 		temporaryMode = true;
 		oldMode = mode;
-		view.setMode(modePen, ModeSetter.DOCK_PANEL);
+		viewModeBeforeTemporaryChange = view.getStoredMode();
+	}
+
+	/** Restores the mode that was active in the view before the temporary gesture. */
+	protected final void restoreViewMode(ModeSetter setter) {
+		view.setMode(viewModeBeforeTemporaryChange, setter);
 	}
 
 	private void moveAttachDetach(AbstractEvent event) {

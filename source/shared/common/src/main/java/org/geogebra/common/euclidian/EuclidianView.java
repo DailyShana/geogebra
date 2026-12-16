@@ -765,6 +765,11 @@ public abstract class EuclidianView
 		return mode;
 	}
 
+	/** @return the mode last passed to this view, including the custom tool ID */
+	final int getStoredMode() {
+		return mode;
+	}
+
 	@Override
 	public void setMode(int mode, ModeSetter m) {
 		if (mode == this.mode && mode != EuclidianConstants.MODE_IMAGE) {

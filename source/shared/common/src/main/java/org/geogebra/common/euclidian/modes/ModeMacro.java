@@ -138,11 +138,14 @@ public class ModeMacro {
 						|| signature.type(index) == TestGeo.GEOPOINTND)) {
 			GeoPointND newPoint = ec.createNewPoint(hits, true, false, true, false, false);
 			if (newPoint != null) {
-				// take movedGeoPoint which is the newly created point
-				selection.getSelectedGeoList().add(newPoint.toGeoElement());
-				selection.addSelectedGeo(newPoint);
-				objectFound = true;
+				GeoElement point = newPoint.toGeoElement();
 				ec.resetPointCreated();
+				if (candidates.stream().anyMatch(signature -> signature.accepts(index, point))) {
+					objectFound = selection.addToSelectionList(selection.getSelectedGeoList(),
+							point, index + 1) == 1;
+				} else {
+					point.remove();
+				}
 			}
 		}
 

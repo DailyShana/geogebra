@@ -1884,8 +1884,7 @@ public abstract class EuclidianController3D extends EuclidianController {
 			processPressForRotate3D(event == null ? PointerEventType.MOUSE : event.getType());
 			return;
 		}
-		temporaryMode = true;
-		oldMode = mode; // remember current mode
+		beginTemporaryMode();
 		getView().setMode(EuclidianConstants.MODE_ROTATEVIEW);
 		switchModeForMousePressed(event);
 	}
@@ -1929,7 +1928,7 @@ public abstract class EuclidianController3D extends EuclidianController {
 	@Override
 	protected boolean processReleaseForRotate3D(int x, PointerEventType type) {
 		if (temporaryMode) {
-			getView().setMode(oldMode, ModeSetter.EXIT_TEMPORARY_MODE);
+			restoreViewMode(ModeSetter.EXIT_TEMPORARY_MODE);
 			temporaryMode = false;
 			if (!dontClearSelection) {
 				clearSelections();
