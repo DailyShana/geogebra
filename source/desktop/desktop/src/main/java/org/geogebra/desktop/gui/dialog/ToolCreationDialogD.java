@@ -20,6 +20,9 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -832,6 +835,8 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 
 	private JPanel createInputPanel() {
 		JPanel panel = new JPanel(new BorderLayout(5, 5));
+		panel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+		panel.add(selectInput, BorderLayout.NORTH);
 		JComboBox<GeoElement> choices = new JComboBox<>(cbInputAddList);
 		choices.setRenderer(new GeoElementMaxLengthCellRenderer());
 		choices.addActionListener(e -> {
@@ -842,10 +847,6 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 				choices.setSelectedItem(null);
 			}
 		});
-		JPanel header = new JPanel(new BorderLayout(4, 4));
-		header.add(selectInput, BorderLayout.NORTH);
-		header.add(choices, BorderLayout.CENTER);
-		panel.add(header, BorderLayout.NORTH);
 
 		AbstractTableModel model = new AbstractTableModel() {
 			@Override
@@ -915,16 +916,11 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		});
 		JScrollPane inputScroll = new JScrollPane(table);
 		inputScroll.setPreferredSize(new Dimension(0, 100));
-		panel.add(inputScroll, BorderLayout.CENTER);
-		JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING));
-		JButton up = new JButton("↑");
-		up.setToolTipText(loc.getPlainTooltip("Up"));
+		JButton up = new JButton();
 		up.addActionListener(e -> moveInput(table, -1));
-		JButton down = new JButton("↓");
-		down.setToolTipText(loc.getPlainTooltip("Down"));
+		JButton down = new JButton();
 		down.addActionListener(e -> moveInput(table, 1));
-		JButton remove = new JButton("×");
-		remove.setToolTipText(loc.getPlainTooltip("Remove"));
+		JButton remove = new JButton();
 		remove.addActionListener(e -> {
 			int row = table.getSelectedRow();
 			if (row >= 0) {
@@ -933,14 +929,14 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 				cbInputAddList.addElement(geo);
 			}
 		});
+		panel.add(createObjectListPanel(loc, inputScroll, choices, up, down, remove),
+				BorderLayout.CENTER);
+		JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING));
 		JButton infer = new JButton(loc.getMenu("Tool.InferInputs"));
 		infer.addActionListener(e -> {
 			updateInputList();
 			selectInput.setSelected(true);
 		});
-		actions.add(up);
-		actions.add(down);
-		actions.add(remove);
 		actions.add(infer);
 		panel.add(actions, BorderLayout.SOUTH);
 		return panel;
@@ -958,6 +954,49 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 			inputList.add(destination, input);
 			table.setRowSelectionInterval(destination, destination);
 		}
+	}
+
+	private static JPanel createObjectListPanel(LocalizationD loc, JScrollPane list,
+			JComboBox<?> choices, JButton up, JButton down, JButton remove) {
+		up.setText("▲");
+		up.setToolTipText(loc.getPlainTooltip("Up"));
+		down.setText("▼");
+		down.setToolTipText(loc.getPlainTooltip("Down"));
+		remove.setText("✘");
+		remove.setToolTipText(loc.getPlainTooltip("Remove"));
+
+		JPanel buttons = new JPanel();
+		buttons.setLayout(new BoxLayout(buttons, BoxLayout.Y_AXIS));
+		buttons.add(up);
+		buttons.add(Box.createVerticalStrut(5));
+		buttons.add(down);
+		buttons.add(Box.createVerticalStrut(15));
+		buttons.add(remove);
+
+		GridBagLayout layout = new GridBagLayout();
+		layout.columnWidths = new int[] {0, 5, 0};
+		JPanel panel = new JPanel(layout);
+		GridBagConstraints content = new GridBagConstraints();
+		content.gridx = 0;
+		content.weightx = 1;
+		if (choices != null) {
+			content.gridy = 0;
+			content.fill = GridBagConstraints.HORIZONTAL;
+			content.insets = new Insets(0, 0, 3, 0);
+			panel.add(choices, content);
+		}
+		content.gridy = 1;
+		content.weighty = 1;
+		content.fill = GridBagConstraints.BOTH;
+		content.insets = new Insets(0, 0, 0, 0);
+		panel.add(list, content);
+
+		GridBagConstraints controls = new GridBagConstraints();
+		controls.gridx = 2;
+		controls.gridy = 1;
+		controls.anchor = GridBagConstraints.FIRST_LINE_START;
+		panel.add(buttons, controls);
+		return panel;
 	}
 
 	/**
@@ -979,41 +1018,14 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 			boolean showUpDownButtons,
 			final boolean allowMultiple,
 			ActionListener listener) {
-		JPanel centerPanel = new JPanel(new BorderLayout(5, 5));
-
-		JPanel listPanel = new JPanel(new BorderLayout(5, 3));
 		JScrollPane scrollPane = new JScrollPane(list);
 		scrollPane.setBorder(BorderFactory.createBevelBorder(BevelBorder.LOWERED));
-		if (cbAdd != null) {
-			listPanel.add(cbAdd, BorderLayout.NORTH);
-		}
-		listPanel.add(scrollPane, BorderLayout.CENTER);
-		centerPanel.add(listPanel, BorderLayout.CENTER);
-
-		// buttons on the right
-		JPanel outputButtonPanel = new JPanel();
-		BoxLayout outputButtonPanelLayout = new BoxLayout(outputButtonPanel, BoxLayout.Y_AXIS);
-		outputButtonPanel.setLayout(outputButtonPanelLayout);
-
-		final JButton btUp = new JButton("\u25b2");
+		final JButton btUp = new JButton();
 		btUp.setVisible(showUpDownButtons);
-		btUp.setToolTipText(loc.getPlainTooltip("Up"));
-		final JButton btDown = new JButton("\u25bc");
+		final JButton btDown = new JButton();
 		btDown.setVisible(showUpDownButtons);
-		btDown.setToolTipText(loc.getPlainTooltip("Down"));
-		if (cbAdd != null) {
-			outputButtonPanel.add(Box.createRigidArea(new Dimension(0, 30)));
-		}
-		outputButtonPanel.add(btUp);
-		outputButtonPanel.add(Box.createRigidArea(new Dimension(0, 5)));
-		outputButtonPanel.add(btDown);
-
-		final JButton btRemove = new JButton("\u2718");
+		final JButton btRemove = new JButton();
 		btRemove.setVisible(showRemoveButton);
-		btRemove.setToolTipText(loc.getPlainTooltip("Remove"));
-		outputButtonPanel.add(Box.createRigidArea(new Dimension(0, 15)));
-		outputButtonPanel.add(btRemove);
-		centerPanel.add(outputButtonPanel, loc.borderEast());
 
 		// listener for buttons
 		ActionListener ac = e -> {
@@ -1080,7 +1092,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 			listModel.addListDataListener((ListDataListener) listener);
 		}
 
-		return centerPanel;
+		return createObjectListPanel(loc, scrollPane, cbAdd, btUp, btDown, btRemove);
 	}
 
 	/**
