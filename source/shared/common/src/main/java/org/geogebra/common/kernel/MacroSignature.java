@@ -93,17 +93,36 @@ public final class MacroSignature {
 		return type(index).test(input) && restriction(index).matches(input);
 	}
 
+	/** Prefer the declared type, then an angle used as a number, then a number in radians. */
+	public enum Match {
+		NONE, RADIANS, ANGLE_AS_NUMBER, EXACT
+	}
+
 	/** @return whether the selected objects can start this signature */
 	public boolean matches(List<GeoElement> selected) {
+		return matchInputs(selected) != Match.NONE;
+	}
+
+	/** @return how the given arguments match this signature or a prefix of it */
+	public Match matchInputs(List<GeoElement> selected) {
 		if (selected.size() > size()) {
-			return false;
+			return Match.NONE;
 		}
+		Match match = Match.EXACT;
 		for (int i = 0; i < selected.size(); i++) {
-			if (!accepts(i, selected.get(i))) {
-				return false;
+			GeoElement input = selected.get(i);
+			if (accepts(i, input)) {
+				if (type(i) == TestGeo.GEONUMERIC && input.isGeoAngle() && match == Match.EXACT) {
+					match = Match.ANGLE_AS_NUMBER;
+				}
+			} else if (type(i) == TestGeo.GEOANGLE && TestGeo.GEONUMERIC.test(input)) {
+				// Keep the radian expression live. GeoAngle.set reads it on each update.
+				match = Match.RADIANS;
+			} else {
+				return Match.NONE;
 			}
 		}
-		return true;
+		return match;
 	}
 
 	/** @return objects in the construction's input order */

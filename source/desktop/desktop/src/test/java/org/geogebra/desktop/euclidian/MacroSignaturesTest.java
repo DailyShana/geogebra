@@ -38,6 +38,7 @@ import org.geogebra.common.euclidian.EuclidianController;
 import org.geogebra.common.euclidian.Hits;
 import org.geogebra.common.euclidian.event.PointerEventType;
 import org.geogebra.common.euclidian.modes.MacroPreview;
+import org.geogebra.common.gui.dialog.handler.NumberInputHandler;
 import org.geogebra.common.jre.headless.AppCommon;
 import org.geogebra.common.jre.headless.DialogManagerNoGui;
 import org.geogebra.common.jre.io.MyXMLioJre;
@@ -50,6 +51,7 @@ import org.geogebra.common.kernel.StringTemplate;
 import org.geogebra.common.kernel.algos.AlgoMacro;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoNumberValue;
+import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.kernelND.GeoElementND;
 import org.geogebra.common.main.DialogManager;
 import org.geogebra.common.util.AsyncOperation;
@@ -205,6 +207,120 @@ class MacroSignaturesTest extends BaseUnitTest {
 		assertEquals(initialSteps, getConstruction().steps());
 		assertEquals(0, controller.selGeos());
 		assertEquals(mode, view.getMode());
+	}
+
+	@Test
+	void radianExpressionSupportsLastPointPreviewAndStaysDynamicAfterReload() throws Exception {
+		GeoElement a = add("A = (0, 0)");
+		GeoElement b = add("B = (1, 0)");
+		GeoElement angle = add("α = 30°");
+		add("n = 4");
+		Macro tool = tool("TurnPoint", new GeoElement[] {a, angle, b}, add("Rotate(B,α,A)"));
+		enterAngle("π/n");
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		view.clickedGeo(a, false);
+		assertTrue(((MacroPreview) view.getPreviewDrawable()).isWaitingForPoint());
+		view.clickedGeo(b, false);
+		GeoPoint result = (GeoPoint) getConstruction().getLastGeoElement();
+		assertEquals(Math.sqrt(0.5), result.getInhomX(), 1e-8);
+		assertEquals(Math.sqrt(0.5), result.getInhomY(), 1e-8);
+		String label = result.getLabelSimple();
+		var api = getApp().getGgbApi();
+		api.setBase64(api.getBase64());
+		api.setValue("n", 2);
+		assertEquals(1, ((GeoPoint) lookup(label)).getInhomY(), 1e-8);
+	}
+
+	@Test
+	void numberFirstAndDismissedAngleCanBothBePickedFromAlgebra() throws Exception {
+		GeoElement n = add("n = 2");
+		GeoElement angle = add("α = 90°");
+		Macro tool = tool("PolarPoint", n, angle, "(n cos(α), n sin(α))");
+		List<String> prompts = new ArrayList<>();
+		dialogManager = new DialogManagerNoGui(getApp(), new String[0]) {
+			@Override
+			public void showNumberInputDialog(String title, String message, String initText,
+					AsyncOperation<GeoNumberValue> callback) {
+				prompts.add("number");
+			}
+
+			@Override
+			public void showAngleInputDialog(String title, String message, String initText,
+					AsyncOperation<GeoNumberValue> callback) {
+				prompts.add("angle");
+				callback.callback(null);
+			}
+		};
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		assertTrue(prompts.isEmpty());
+		view.clickedGeo(n, false);
+		assertEquals(List.of("angle"), prompts);
+		assertEquals(1, view.getEuclidianController().selGeos());
+		view.clickedGeo(angle, false);
+		assertEquals(0, view.getEuclidianController().selGeos());
+		assertEquals(2, ((GeoPoint) getConstruction().getLastGeoElement()).getInhomY(), 1e-8);
+		click(view.getEuclidianController(), 180, 160);
+		assertEquals(List.of("angle", "number"), prompts);
+	}
+
+	@Test
+	void switchingToolsAfterNumberAndDismissedAngleRemovesOnlyTemporaryInputs() throws Exception {
+		GeoElement a = add("A = (1, 0)");
+		GeoElement n = add("n = 2");
+		GeoElement angle = add("α = 30°");
+		Macro tool = tool("SpiralPoint", new GeoElement[] {a, n, angle},
+				add("Rotate(Dilate(A,n),α)"));
+		dialogManager = new DialogManagerNoGui(getApp(), new String[0]) {
+			@Override
+			public void showNumberInputDialog(String title, String message, String initText,
+					AsyncOperation<GeoNumberValue> callback) {
+				new NumberInputHandler(getKernel().getAlgebraProcessor(), callback, getApp())
+						.processInput("2n", getApp().getDefaultErrorHandler(), null);
+			}
+		};
+		getApp().setUndoActive(true);
+		int initialSteps = getConstruction().steps();
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		click(view.getEuclidianController(), 180, 160);
+		assertEquals(2, view.getEuclidianController().selGeos());
+		view.setMode(MODE_MOVE, ModeSetter.TOOLBAR);
+		assertEquals(initialSteps, getConstruction().steps());
+		assertSame(n, lookup("n"));
+		assertSame(angle, lookup("α"));
+	}
+
+	@Test
+	void finalRadianInputAndTemporaryPointUndoTogether() throws Exception {
+		GeoElement a = add("A = (1, 0)");
+		GeoElement angle = add("α = 30°");
+		Macro tool = tool("TurnOrigin", a, angle, "Rotate(A,α)");
+		enterAngle("π/4");
+		getApp().setUndoActive(true);
+		int initialSteps = getConstruction().steps();
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		click(view.getEuclidianController(), 180, 160);
+		assertEquals(initialSteps + 2, getConstruction().steps());
+		getKernel().undo();
+		assertEquals(initialSteps, getConstruction().steps());
+	}
+
+	@Test
+	void commandAcceptsRadiansButPrefersMatchingNumberAndAngleOverloads() throws Exception {
+		GeoElement a = add("A = (1, 0)");
+		GeoElement angle = add("α = 30°");
+		GeoElement n = add("n = 2");
+		Macro tool = tool("TurnOrScale", a, angle, "Rotate(A,α)");
+		GeoPoint turned = (GeoPoint) evaluate("TurnOrScale(A,π/2)")[0];
+		assertEquals(1, turned.getInhomY(), 1e-8);
+		tool.setShowInToolBar(false);
+		Macro scale = tool("ScalePoint", a, n, "Dilate(A,n)");
+		assertTrue(tool.addSignature(scale.getSignatures().get(0)));
+		assertEquals(2, ((GeoPoint) evaluate("TurnOrScale(A,2)")[0]).getInhomX(), 1e-8);
+		assertEquals(1, ((GeoPoint) evaluate("TurnOrScale(A,90°)")[0]).getInhomY(), 1e-8);
 	}
 
 	@Test
@@ -496,6 +612,17 @@ class MacroSignaturesTest extends BaseUnitTest {
 		AlgoMacro pasted = (AlgoMacro) getKernel().lookupLabel("h").getParentAlgorithm();
 		assertSame(getKernel().getMacro("MyLines1"), pasted.getMacro().getOwner());
 		assertEquals("MyLines1(g, A)", pasted.getDefinition(StringTemplate.defaultTemplate));
+	}
+
+	private void enterAngle(String expression) {
+		dialogManager = new DialogManagerNoGui(getApp(), new String[0]) {
+			@Override
+			public void showAngleInputDialog(String title, String message, String initText,
+					AsyncOperation<GeoNumberValue> callback) {
+				new NumberInputHandler(getKernel().getAlgebraProcessor(), callback, getApp())
+						.processInput(expression, getApp().getDefaultErrorHandler(), null);
+			}
+		};
 	}
 
 	private byte[] exportTool(Macro tool) throws Exception {

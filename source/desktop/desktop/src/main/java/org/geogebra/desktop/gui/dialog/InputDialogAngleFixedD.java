@@ -17,11 +17,7 @@
 package org.geogebra.desktop.gui.dialog;
 
 import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
-import java.awt.event.KeyListener;
 import java.awt.event.WindowEvent;
-
-import javax.swing.text.JTextComponent;
 
 import org.geogebra.common.euclidian.EuclidianController;
 import org.geogebra.common.gui.InputHandler;
@@ -29,12 +25,11 @@ import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.kernelND.GeoPointND;
 import org.geogebra.common.kernel.kernelND.GeoSegmentND;
 import org.geogebra.common.main.DialogManager;
-import org.geogebra.common.util.StringUtil;
 import org.geogebra.desktop.gui.GuiManagerD;
 import org.geogebra.desktop.main.AppD;
 import org.geogebra.editor.share.util.Unicode;
 
-public class InputDialogAngleFixedD extends AngleInputDialogD implements KeyListener {
+public class InputDialogAngleFixedD extends AngleInputDialogD {
 
 	private static String defaultRotateAngle = Unicode.FORTY_FIVE_DEGREES_STRING;
 
@@ -76,8 +71,6 @@ public class InputDialogAngleFixedD extends AngleInputDialogD implements KeyList
 		this.kernel = kernel;
 
 		this.ec = ec;
-
-		this.inputPanel.getTextComponent().addKeyListener(this);
 	}
 
 	/**
@@ -130,32 +123,5 @@ public class InputDialogAngleFixedD extends AngleInputDialogD implements KeyList
 			app.resetCurrentSelectionListener();
 		}
 		((GuiManagerD) app.getGuiManager()).setCurrentTextfield(this, true);
-	}
-
-	@Override
-	public void keyTyped(KeyEvent e) {
-		// only handle key release
-	}
-
-	@Override
-	public void keyPressed(KeyEvent e) {
-		// only handle key release
-	}
-
-	/*
-	 * auto-insert degree symbol when appropriate
-	 */
-	@Override
-	public void keyReleased(KeyEvent e) {
-
-		JTextComponent tc = inputPanel.getTextComponent();
-		String text = tc.getText();
-
-		String input = StringUtil.addDegreeSignIfNumber(e.getKeyChar(), text);
-		int caretPos = tc.getCaretPosition();
-
-		tc.setText(input);
-
-		tc.setCaretPosition(caretPos);
 	}
 }

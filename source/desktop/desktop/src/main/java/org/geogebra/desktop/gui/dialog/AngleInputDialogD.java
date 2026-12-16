@@ -18,14 +18,18 @@ package org.geogebra.desktop.gui.dialog;
 
 import java.awt.BorderLayout;
 import java.awt.event.ActionEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
+import javax.swing.text.JTextComponent;
 
 import org.geogebra.common.gui.InputHandler;
 import org.geogebra.common.gui.view.algebra.DialogType;
+import org.geogebra.common.util.StringUtil;
 import org.geogebra.desktop.main.AppD;
 
 /**
@@ -78,6 +82,7 @@ public class AngleInputDialogD extends InputDialogD {
 				false,
 				false,
 				DialogType.GeoGebraEditor);
+		enableDegreeSign(inputPanel.getTextComponent());
 		JPanel centerPanel = new JPanel(new BorderLayout());
 		centerPanel.add(inputPanel, BorderLayout.CENTER);
 		centerPanel.add(rbPanel, BorderLayout.SOUTH);
@@ -85,6 +90,21 @@ public class AngleInputDialogD extends InputDialogD {
 		centerOnScreen();
 
 		app.setComponentOrientation(wrappedDialog);
+	}
+
+	static void enableDegreeSign(JTextComponent field) {
+		field.addKeyListener(new KeyAdapter() {
+			@Override
+			public void keyReleased(KeyEvent event) {
+				String text = field.getText();
+				String angle = StringUtil.addDegreeSignIfNumber(event.getKeyChar(), text);
+				if (!angle.equals(text)) {
+					int caret = field.getCaretPosition();
+					field.setText(angle);
+					field.setCaretPosition(caret);
+				}
+			}
+		});
 	}
 
 	/**

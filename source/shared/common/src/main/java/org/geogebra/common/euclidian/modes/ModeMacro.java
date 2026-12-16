@@ -161,9 +161,8 @@ public class ModeMacro {
 
 	private void handleNumber(GeoNumberValue num, AsyncOperation<Boolean> callback2) {
 		TestGeo expected = commonNextType(matchingSignatures(), ec.selGeos());
-		if (num == null || expected == null || !expected.test(num)) {
-			// no success: reset mode
-			ec.getView().resetMode();
+		if (expected == null || !expected.usesMacroInputDialog() || !TestGeo.GEONUMERIC.test(num)) {
+			// Dismissing the dialog still allows picking a variable in the algebra view.
 			if (callback2 != null) {
 				callback2.callback(false);
 			}
@@ -171,7 +170,7 @@ public class ModeMacro {
 		}
 		selection.getSelectedGeoList().add(num.toGeoElement());
 		boolean completed = macroProcess();
-		if (completed) {
+		if (completed && callback2 == null) {
 			ec.storeUndoInfo();
 		}
 		if (completed || !readNumberOrAngleIfNeeded(next -> handleNumber(next, callback2))) {

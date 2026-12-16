@@ -22,6 +22,7 @@ import java.util.List;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroSignature;
+import org.geogebra.common.kernel.MacroSignature.Match;
 import org.geogebra.common.kernel.arithmetic.Command;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoPolygon;
@@ -68,17 +69,27 @@ public class MacroProcessor extends CommandProcessor {
 
 		List<GeoElement> inputs = Arrays.asList(arg);
 		MacroSignature match = null;
+		Match best = Match.NONE;
+		boolean ambiguous = false;
 		for (MacroSignature signature : signatures) {
-			if (signature.size() == arg.length && signature.matches(inputs)) {
-				if (match != null) {
-					throw new MyError(loc, Errors.IllegalArgument,
-							loc.getMenu("Tool.AmbiguousCommand"), macro.toString());
-				}
+			if (signature.size() != arg.length) {
+				continue;
+			}
+			Match candidate = signature.matchInputs(inputs);
+			if (candidate.compareTo(best) > 0) {
 				match = signature;
+				best = candidate;
+				ambiguous = false;
+			} else if (candidate == best && candidate != Match.NONE) {
+				ambiguous = true;
 			}
 		}
 		if (match == null) {
 			throw new MyError(loc, Errors.IllegalArgument, macro.toString());
+		}
+		if (ambiguous) {
+			throw new MyError(loc, Errors.IllegalArgument,
+					loc.getMenu("Tool.AmbiguousCommand"), macro.toString());
 		}
 		return kernel.useMacro(c.getLabels(), match, arg,
 				macro.usesDefaultOutputStyle());
