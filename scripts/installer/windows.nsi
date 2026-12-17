@@ -47,6 +47,7 @@ InstType /CUSTOMSTRING="Custom"
 Var ShortcutScope
 Var ShortcutCheckbox
 
+!define MUI_WELCOMEPAGE_TEXT "$(ToolCompatibility)"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
 Page custom ShortcutPage ShortcutPageLeave
@@ -58,6 +59,10 @@ Page custom ShortcutPage ShortcutPageLeave
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "TradChinese"
+
+LangString ToolCompatibility ${LANG_ENGLISH} "Close GeoGebra before installing.$\r$\n$\r$\nOlder mod builds and official GeoGebra 5.4 share macros.ggt with this installation. Saving settings in those versions can erase extra tool signatures and input restrictions.$\r$\n$\r$\nBefore switching back, export your tools to a separate .ggt file in this version. Avoid saving settings in older versions."
+LangString ToolCompatibility ${LANG_SIMPCHINESE} "安装前请关闭 GeoGebra。$\r$\n$\r$\n本安装版与旧版 mod、官方版 GeoGebra 5.4 共用 macros.ggt。在旧版或官方版中保存设置可能覆盖该文件，导致新版工具丢失额外签名、输入类型限制等信息。$\r$\n$\r$\n切换版本前，请在新版中通过「工具 → 管理工具 → 另存为」将工具备份到单独的 .ggt 文件。请避免在旧版或官方版中保存设置。"
+LangString ToolCompatibility ${LANG_TRADCHINESE} "安裝前請關閉 GeoGebra。$\r$\n$\r$\n本安裝版與舊版 mod、官方版 GeoGebra 5.4 共用 macros.ggt。在舊版或官方版中儲存設定可能覆寫該檔案，導致新版工具遺失額外簽章、輸入類型限制等資訊。$\r$\n$\r$\n切換版本前，請在新版中透過「工具 → 管理工具 → 另存新檔」將工具備份到獨立的 .ggt 檔案。請避免在舊版或官方版中儲存設定。"
 
 LangString StartLinks ${LANG_ENGLISH} "Start Menu shortcuts"
 LangString DesktopLink ${LANG_ENGLISH} "Desktop shortcut"

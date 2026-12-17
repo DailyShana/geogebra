@@ -228,12 +228,33 @@ jobs:
         run: |
           sha256sum -c -- *.sha256
           shopt -s nullglob
-          assets=(*.zip *.exe *.msi *.sha256 geogebra-windows-update.properties{,.sig})
-          notes="Linux and Windows x86-64 portable ZIPs and Windows EXE and MSI installers built from $GITHUB_SHA."
+          assets=(*-portable.zip *.exe *.msi *-portable.zip.sha256 *.exe.sha256 *.msi.sha256)
+          notes=$(cat <<'NOTES'
+          ## Windows 手动升级与自定义工具兼容性
+
+          从 `mod-v5.4.940.0-6` 或更早版本升级，请关闭 GeoGebra，下载并运行 `GeoGebra-Classic-5-Windows-x86_64-Setup.exe`。使用 MSI 的用户请先卸载旧版 MSI。
+
+          **请勿在旧版 mod 或官方版 GeoGebra 5.4 中保存设置。** Windows 安装版共用 `%APPDATA%\GeoGebra 5.4\prefs\macros.ggt`。旧版写回该文件时，可能丢失新版工具的额外签名、输入类型限制和提示文字。
+
+          切换版本前，请在新版中保存设置，再将上述文件复制到设置目录以外。也可在「工具 → 管理工具」中选中工具名称行，点击「另存为」单独备份。避免用旧版覆盖新版的 `.ggt` 和 `.ggb` 文件。
+
+          ## Windows manual upgrade and custom tool compatibility
+
+          Upgrading from `mod-v5.4.940.0-6` or earlier requires running Setup manually. Uninstall an older MSI first.
+
+          **Saving settings in an older mod or official GeoGebra 5.4 can overwrite the shared `macros.ggt`** and discard extra signatures, input restrictions and prompts. Before switching, save settings in the new version and copy that file outside the preferences folder. Avoid overwriting newer `.ggt` and `.ggb` files in older versions.
+          NOTES
+          )
+          notes+=$'\n\n'"Linux and Windows x86-64 portable ZIPs and Windows EXE and MSI installers built from $GITHUB_SHA."
           latest=true
-          if [[ ! -f geogebra-windows-update.properties ]]; then
+          if [[ -f geogebra-windows-update.properties ]]; then
+            # Older clients need the signed feed to offer the installer, even without a JAR download.
+            assets+=(geogebra-windows-update.properties{,.sig})
+            if [[ "$RELEASE_TAG" != mod-v5.4.940.0-7 ]]; then
+              assets+=(GeoGebra-Classic-5-Windows-update.zip{,.sha256})
+            fi
+          else
             notes+=" This installer has automatic update checks disabled because no release signing key was configured."
-            assets=(*.zip *.exe *.msi *.sha256)
             latest=false
           fi
           flags=()

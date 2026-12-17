@@ -30,6 +30,12 @@ GeoGebra Java Preferences node. Portable ZIPs still store settings next to the
 launcher. Uninstalling removes program files and Windows registrations while
 retaining user settings.
 
+**Back up custom tools before switching back to an older mod or official
+GeoGebra 5.4.** Saving settings in those versions can rewrite the shared
+`macros.ggt` without extra signatures, input restrictions or prompts. Save
+settings in the new mod and copy `macros.ggt` outside the preferences folder.
+Keep separate copies of newer `.ggt` and `.ggb` files when using older versions.
+
 A native per-machine MSI is also available for managed installation. It installs
 the same application and updater. To select its optional desktop shortcut,
 install with `INSTALLLEVEL=2`, or choose features with the standard MSI
@@ -56,10 +62,17 @@ update checks disabled and their releases leave the current update feed in place
 Updates use the latest release of `DailyShana/geogebra`. A release in the same
 major/minor version and installer generation can update application JARs in
 the background. Increment [generation](generation) whenever an update needs a
-new bundled Java runtime, launcher, updater, or other installer-managed files.
+new bundled Java runtime, launcher, updater, other installer-managed files,
+or an explicit manual upgrade for compatibility reasons.
 A newer generation or a higher major/minor version prompts the user to
 download and run setup. Cached updates and update preferences live under
 `%LOCALAPPDATA%\DailyShana\GeoGebraClassic5`.
+
+Generation 5 requires manual installation for the custom tool changes.
+For `mod-v5.4.940.0-7` the workflow publishes the signed manifest so older
+installations can offer the download page, but omits the update ZIP and its
+checksum from the release. Keep generation 5 for compatible updates so
+users who skip this release still get the installer prompt.
 
 ## Build locally
 
