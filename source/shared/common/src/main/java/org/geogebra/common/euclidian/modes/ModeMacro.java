@@ -24,6 +24,7 @@ import org.geogebra.common.euclidian.Hits;
 import org.geogebra.common.euclidian.Previewable;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroPrompt;
 import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoNumberValue;
@@ -32,7 +33,6 @@ import org.geogebra.common.kernel.kernelND.GeoPointND;
 import org.geogebra.common.main.Localization;
 import org.geogebra.common.main.SelectionManager;
 import org.geogebra.common.util.AsyncOperation;
-import org.geogebra.editor.share.util.Unicode;
 
 /**
  * Macro mode handler.
@@ -181,19 +181,25 @@ public class ModeMacro {
 	}
 
 	private boolean readNumberOrAngleIfNeeded(AsyncOperation<GeoNumberValue> callback) {
-		TestGeo next = commonNextType(matchingSignatures(), ec.selGeos());
-		if (next == TestGeo.GEONUMERIC) {
-			kernel.getApplication().getDialogManager().showNumberInputDialog(
-					macro.getToolOrCommandName(), localization.getMenu("Numeric"), null, callback);
-			return true;
+		List<MacroSignature> candidates = matchingSignatures();
+		int index = ec.selGeos();
+		TestGeo next = commonNextType(candidates, index);
+		if (next == null || !next.usesMacroInputDialog()) {
+			return false;
 		}
-		if (next == TestGeo.GEOANGLE) {
-			kernel.getApplication().getDialogManager().showAngleInputDialog(
-					macro.getToolOrCommandName(), localization.getMenu("Angle"),
-					Unicode.FORTY_FIVE_DEGREES_STRING, callback);
-			return true;
+		MacroPrompt prompt = MacroPrompt.shared(candidates, index);
+		boolean angle = next == TestGeo.GEOANGLE;
+		String message = prompt.message().isEmpty()
+				? localization.getMenu(angle ? "Angle" : "Numeric") : prompt.message();
+		var dialogs = kernel.getApplication().getDialogManager();
+		if (angle) {
+			dialogs.showAngleInputDialog(macro.getToolOrCommandName(), message,
+					prompt.initial(), callback);
+		} else {
+			dialogs.showNumberInputDialog(macro.getToolOrCommandName(), message,
+					prompt.initial().isEmpty() ? null : prompt.initial(), callback);
 		}
-		return false;
+		return true;
 	}
 
 	/**

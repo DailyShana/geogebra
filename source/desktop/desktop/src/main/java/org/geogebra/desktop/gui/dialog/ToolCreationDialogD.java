@@ -26,6 +26,7 @@ import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ActionListener;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
@@ -55,6 +56,8 @@ import javax.swing.JSplitPane;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
 import javax.swing.JViewport;
@@ -70,12 +73,14 @@ import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroException;
 import org.geogebra.common.kernel.MacroInput;
+import org.geogebra.common.kernel.MacroPrompt;
 import org.geogebra.common.kernel.geos.TestGeo;
 import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.NameDescriptionComparator;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.main.GeoElementSelectionListener;
 import org.geogebra.common.main.MyError.Errors;
+import org.geogebra.common.util.StringUtil;
 import org.geogebra.common.util.debug.Log;
 import org.geogebra.desktop.gui.ToolNameIconPanelD;
 import org.geogebra.desktop.gui.view.algebra.MyComboBoxListener;
@@ -101,6 +106,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 
 	private OutputListModel outputList;
 	private InputListModel inputList;
+	private JTable inputTable;
 	private DefaultComboBoxModel cbInputAddList;
 	private DefaultComboBoxModel cbOutputAddList;
 
@@ -115,9 +121,10 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	private boolean switchingDraft;
 	private Dimension restoredSize;
 	private final Map<GeoElement, MacroInput> restrictions = new IdentityHashMap<>();
+	private final Map<GeoElement, MacroPrompt> prompts = new IdentityHashMap<>();
 
 	private record Draft(GeoElement[] inputs, GeoElement[] outputs,
-			Map<GeoElement, MacroInput> restrictions) {
+			Map<GeoElement, MacroInput> restrictions, Map<GeoElement, MacroPrompt> prompts) {
 	}
 
 	/**
@@ -205,7 +212,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		}
 	}
 
-	private static final class InputListModel extends DefaultListModel {
+	private final class InputListModel extends DefaultListModel {
 		private static final long serialVersionUID = 1L;
 		private DefaultComboBoxModel cbInputAddList;
 
@@ -224,6 +231,9 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 				return;
 			}
 
+			if (TestGeo.getSpecificTest(geo).usesMacroInputDialog()) {
+				prompts.computeIfAbsent(geo, MacroPrompt::fromSample);
+			}
 			// add geo to list
 			super.addElement(geo);
 
@@ -234,9 +244,16 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		}
 	}
 
+	private void finishInputEdit() {
+		if (inputTable != null && inputTable.isEditing()) {
+			inputTable.getCellEditor().stopCellEditing();
+		}
+	}
+
 	private Draft captureDraft() {
+		finishInputEdit();
 		return new Draft(toGeoElements(inputList), toGeoElements(outputList),
-				new IdentityHashMap<>(restrictions));
+				new IdentityHashMap<>(restrictions), new IdentityHashMap<>(prompts));
 	}
 
 	private boolean prepareSignatures() {
@@ -255,6 +272,10 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 				for (int j = 0; j < draft.inputs().length; j++) {
 					tool.setInputRestriction(j,
 							draft.restrictions().getOrDefault(draft.inputs()[j], MacroInput.ANY));
+					MacroPrompt prompt = draft.prompts().get(draft.inputs()[j]);
+					if (prompt != null) {
+						tool.setPrompt(j, prompt);
+					}
 				}
 				prepared.add(tool.getSignatures().get(0));
 			} catch (Exception e) {
@@ -657,7 +678,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 			JButton delete = new JButton(loc.getMenu("Delete"));
 			delete.setEnabled(false);
 			add.addActionListener(e -> {
-				drafts.add(new Draft(new GeoElement[0], new GeoElement[0], Map.of()));
+				drafts.add(new Draft(new GeoElement[0], new GeoElement[0], Map.of(), Map.of()));
 				signatureLabels.addElement(loc.getMenu("Tool.NewSignature"));
 				signatures.setSelectedIndex(drafts.size() - 1);
 				delete.setEnabled(true);
@@ -719,12 +740,15 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	}
 
 	private void loadDraft(Draft draft) {
+		finishInputEdit();
 		switchingDraft = true;
 		inputList.clear();
 		outputList.clear();
 		refillChoices();
 		restrictions.clear();
 		restrictions.putAll(draft.restrictions());
+		prompts.clear();
+		prompts.putAll(draft.prompts());
 		for (GeoElement input : draft.inputs()) {
 			inputList.addElement(input);
 		}
@@ -740,15 +764,19 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		Macro implementation = signature.getTool();
 		namePanel.setFromMacro(implementation.getOwner());
 		Map<GeoElement, MacroInput> types = new IdentityHashMap<>();
+		Map<GeoElement, MacroPrompt> settings = new IdentityHashMap<>();
 		GeoElement[] inputs = new GeoElement[signature.size()];
 		for (int i = 0; i < inputs.length; i++) {
 			inputs[i] = lookupSample(implementation.getMacroInput()[signature.slot(i)]);
 			types.put(inputs[i], signature.restriction(i));
+			if (signature.type(i).usesMacroInputDialog()) {
+				settings.put(inputs[i], signature.prompt(i));
+			}
 		}
 		GeoElement[] outputs = Arrays.stream(implementation.getMacroOutput())
 				.map(this::lookupSample).filter(Objects::nonNull).toArray(GeoElement[]::new);
 		Draft draft = new Draft(Arrays.stream(inputs).filter(Objects::nonNull)
-				.toArray(GeoElement[]::new), outputs, types);
+				.toArray(GeoElement[]::new), outputs, types, settings);
 		drafts.set(0, draft);
 		loadDraft(draft);
 	}
@@ -761,9 +789,11 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		if (switchingDraft) {
 			return;
 		}
-		String inputs = Arrays.stream(toGeoElements(inputList)).map(geo ->
-				restrictions.getOrDefault(geo, MacroInput.ANY).describe(geo, TestGeo.getSpecificTest(geo)))
-				.collect(Collectors.joining(", "));
+		String inputs = Arrays.stream(toGeoElements(inputList)).map(geo -> {
+			String type = describeAllowedType(geo, restrictions.getOrDefault(geo, MacroInput.ANY));
+			MacroPrompt prompt = prompts.get(geo);
+			return prompt == null ? type : prompt.describe(type);
+		}).collect(Collectors.joining(", "));
 		String outputs = MacroSignature.describeOutputs(toGeoElements(outputList));
 		String label = inputs.isEmpty() && outputs.isEmpty() ? loc.getMenu("Tool.NewSignature")
 				: "(" + inputs + ") → " + outputs;
@@ -945,27 +975,53 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 			@Override
 			public Object getValueAt(int row, int column) {
 				GeoElement geo = (GeoElement) inputList.get(row);
+				MacroPrompt prompt = prompts.get(geo);
+				if (prompt != null) {
+					return column == 0 ? "<html>" + geo.getNameDescriptionHTML(true, false)
+							+ " = <font color='#2468af'>" + StringUtil.toHTMLString(prompt.initial())
+							+ "</font></html>" : geo.translatedTypeString() + " (" + prompt.message() + ")";
+				}
 				return column == 0 ? geo.getNameDescriptionHTML(true, true)
 						: describeAllowedType(geo, restrictions.getOrDefault(geo, MacroInput.ANY));
 			}
 
 			@Override
 			public boolean isCellEditable(int row, int column) {
-				return column == 1 && !MacroInput.specific((GeoElement) inputList.get(row))
-						.equals(MacroInput.ANY);
+				GeoElement geo = (GeoElement) inputList.get(row);
+				return prompts.containsKey(geo)
+						|| column == 1 && !MacroInput.specific(geo).equals(MacroInput.ANY);
 			}
 
 			@Override
 			public void setValueAt(Object value, int row, int column) {
-				restrictions.put((GeoElement) inputList.get(row), (MacroInput) value);
+				GeoElement geo = (GeoElement) inputList.get(row);
+				if (value instanceof MacroPrompt prompt) {
+					prompts.put(geo, prompt);
+				} else {
+					restrictions.put(geo, (MacroInput) value);
+				}
 				fireTableCellUpdated(row, column);
 				refreshSignature();
 			}
 		};
 		JTable table = new JTable(model) {
 			@Override
+			public String getToolTipText(MouseEvent event) {
+				int row = rowAtPoint(event.getPoint());
+				if (row >= 0 && prompts.containsKey(inputList.get(row))) {
+					return loc.getMenu(convertColumnIndexToModel(columnAtPoint(event.getPoint())) == 0
+							? "Tool.EditDefault" : "Tool.EditPrompt");
+				}
+				return super.getToolTipText(event);
+			}
+
+			@Override
 			public TableCellEditor getCellEditor(int row, int column) {
 				GeoElement geo = (GeoElement) inputList.get(row);
+				MacroPrompt prompt = prompts.get(geo);
+				if (prompt != null) {
+					return promptEditor(geo, prompt, convertColumnIndexToModel(column) == 0);
+				}
 				MacroInput specific = MacroInput.specific(geo);
 				JComboBox<String> editor = new JComboBox<>(new String[] {
 						describeAllowedType(geo, MacroInput.ANY), describeAllowedType(geo, specific)});
@@ -977,8 +1033,9 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 				};
 			}
 		};
-		table.setRowHeight(Math.max(table.getRowHeight(), table.getFontMetrics(table.getFont())
-				.getHeight() + 6));
+		inputTable = table;
+		table.setRowHeight(Math.max(new JTextField().getPreferredSize().height,
+				table.getFontMetrics(table.getFont()).getHeight() + 6));
 		table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		table.setFillsViewportHeight(true);
 		table.putClientProperty("terminateEditOnFocusLost", true);
@@ -1000,10 +1057,12 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		down.addActionListener(e -> moveInput(table, 1));
 		JButton remove = new JButton();
 		remove.addActionListener(e -> {
+			finishInputEdit();
 			int row = table.getSelectedRow();
 			if (row >= 0) {
 				GeoElement geo = (GeoElement) inputList.remove(row);
 				restrictions.remove(geo);
+				prompts.remove(geo);
 				cbInputAddList.addElement(geo);
 			}
 		});
@@ -1020,11 +1079,49 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		return panel;
 	}
 
+	static TableCellEditor promptEditor(GeoElement geo, MacroPrompt prompt, boolean editDefault) {
+		JTextField field = new JTextField();
+		if (editDefault && geo.isGeoAngle() && geo.getKernel().getAngleUnitUsesDegrees()) {
+			AngleInputDialogD.enableDegreeSign(field);
+		}
+		DefaultCellEditor editor = new DefaultCellEditor(field) {
+			@Override
+			public Component getTableCellEditorComponent(JTable table, Object value,
+					boolean selected, int row, int column) {
+				field.setText(editDefault ? prompt.initial() : prompt.message());
+				JPanel cell = new JPanel(new BorderLayout());
+				cell.add(new JLabel(editDefault ? geo.getNameDescription() + " = "
+						: geo.translatedTypeString() + " ("), BorderLayout.LINE_START);
+				cell.add(field, BorderLayout.CENTER);
+				if (!editDefault) {
+					cell.add(new JLabel(")"), BorderLayout.LINE_END);
+				}
+				SwingUtilities.invokeLater(() -> {
+					if (field.isShowing()) {
+						field.requestFocusInWindow();
+						field.selectAll();
+					}
+				});
+				return cell;
+			}
+
+			@Override
+			public MacroPrompt getCellEditorValue() {
+				String text = field.getText().trim();
+				return editDefault ? new MacroPrompt(prompt.message(), text)
+						: new MacroPrompt(text, prompt.initial());
+			}
+		};
+		editor.setClickCountToStart(1);
+		return editor;
+	}
+
 	private String describeAllowedType(GeoElement geo, MacroInput restriction) {
 		return restriction.describe(geo, TestGeo.getSpecificTest(geo));
 	}
 
 	private void moveInput(JTable table, int difference) {
+		finishInputEdit();
 		int row = table.getSelectedRow();
 		int destination = row + difference;
 		if (row >= 0 && destination >= 0 && destination < inputList.size()) {

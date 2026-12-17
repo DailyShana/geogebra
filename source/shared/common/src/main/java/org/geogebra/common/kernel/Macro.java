@@ -66,6 +66,7 @@ public class Macro {
 	private String[] macroOutputLabels;
 	private TestGeo[] inputTypes;
 	private MacroInput[] inputRestrictions;
+	private MacroPrompt[] prompts;
 	private MacroSignature primarySignature;
 	private boolean primarySignatureDisabled;
 	private String embeddedDependencies;
@@ -196,10 +197,12 @@ public class Macro {
 
 		// init inputTypes array
 		inputTypes = new TestGeo[macroInput.length];
+		prompts = new MacroPrompt[macroInput.length];
 		inputRestrictions = new MacroInput[macroInput.length];
 		Arrays.fill(inputRestrictions, MacroInput.ANY);
 		for (int i = 0; i < macroInput.length; i++) {
 			inputTypes[i] = TestGeo.getSpecificTest(macroInput[i]);
+			prompts[i] = MacroPrompt.standard(inputTypes[i]);
 		}
 		primarySignature = MacroSignature.primary(this);
 
@@ -622,6 +625,22 @@ public class Macro {
 		return signatures;
 	}
 
+	MacroPrompt getPrompt(int slot) {
+		return prompts[slot];
+	}
+
+	/** Set the initial text and label on a draft or newly loaded tool. */
+	public void setPrompt(int slot, MacroPrompt prompt) {
+		if (slot < 0 || slot >= prompts.length || !inputTypes[slot].usesMacroInputDialog()) {
+			throw new IllegalArgumentException("Invalid tool parameter slot");
+		}
+		if (!prompt.isValid(kernel)) {
+			throw new IllegalArgumentException(macroInputLabels[slot] + ": "
+					+ kernel.getLocalization().getMenu("Tool.InvalidDefault"));
+		}
+		prompts[slot] = prompt;
+	}
+
 	public MacroInput getInputRestriction(int slot) {
 		return inputRestrictions[slot];
 	}
@@ -793,6 +812,7 @@ public class Macro {
 		}
 		initMacro(construction, draft.macroInputLabels, draft.macroOutputLabels);
 		inputRestrictions = draft.inputRestrictions.clone();
+		prompts = draft.prompts.clone();
 		embeddedDependencies = dependencies;
 	}
 
@@ -822,7 +842,9 @@ public class Macro {
 			if (Arrays.stream(order).allMatch(slot -> slot >= 0)
 					&& Arrays.stream(order).distinct().count() == order.length) {
 				MacroSignature reordered = new MacroSignature(invocation.getMacro(), order);
-				if (reordered.hasSameTypes(draft.primarySignature)) {
+				if (reordered.hasSameTypes(draft.primarySignature)
+						&& IntStream.range(0, order.length).allMatch(i ->
+								reordered.prompt(i).equals(draft.primarySignature.prompt(i)))) {
 					return addSignature(reordered);
 				}
 			}
@@ -869,6 +891,7 @@ public class Macro {
 		copy.initMacro(copy.macroCons, labels, copy.macroOutputLabels);
 		for (int i = 0; i < labels.length; i++) {
 			copy.inputRestrictions[i] = signature.restriction(i);
+			copy.prompts[i] = signature.prompt(i);
 		}
 		copy.embeddedDependencies = template.dependencyXML();
 		copy.setCommandName(commandName);
@@ -1103,7 +1126,7 @@ public class Macro {
 				if (i > 0) {
 					sb.append(", ");
 				}
-				sb.append('<').append(inputRestrictions[i].describe(macroInput[i], inputTypes[i]))
+				sb.append('<').append(primarySignature.describeInput(i))
 						.append('>');
 			}
 			sb.append(" )");
@@ -1166,6 +1189,13 @@ public class Macro {
 				sb.startTag("macroSignature")
 						.attr("branch", signature.getTool().getBranchId())
 						.attr("order", signature.getOrder()).endTag();
+			}
+		}
+
+		for (int i = 0; i < prompts.length; i++) {
+			if (!prompts[i].equals(MacroPrompt.standard(inputTypes[i]))) {
+				sb.startTag("macroPrompt").attr("slot", i).attr("message", prompts[i].message())
+						.attr("initial", prompts[i].initial()).endTag();
 			}
 		}
 

@@ -46,6 +46,7 @@ import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroException;
 import org.geogebra.common.kernel.MacroInput;
 import org.geogebra.common.kernel.MacroKernel;
+import org.geogebra.common.kernel.MacroPrompt;
 import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.PathRegionHandling;
 import org.geogebra.common.kernel.QuadraticEquationRepresentable;
@@ -159,6 +160,7 @@ public class MyXMLHandler implements DocHandler {
 
 	private String[] macroInputLabels;
 	private String macroInputRestrictions;
+	private final Map<Integer, MacroPrompt> macroPrompts = new HashMap<>();
 	private String[] macroOutputLabels;
 	private String importedMacroName;
 	private final Map<String, Macro> importedMacros = new HashMap<>();
@@ -752,6 +754,13 @@ public class MyXMLHandler implements DocHandler {
 			macroInputLabels = getAttributeStrings(attrs);
 		} else if ("macroOutput".equals(eName)) {
 			macroOutputLabels = getAttributeStrings(attrs);
+		} else if ("macroPrompt".equals(eName)) {
+			try {
+				macroPrompts.put(Integer.parseInt(attrs.get("slot")), new MacroPrompt(
+						attrs.getOrDefault("message", ""), attrs.getOrDefault("initial", "")));
+			} catch (NumberFormatException e) {
+				errors.add("Invalid tool parameter: " + macro.getCommandName());
+			}
 		} else if ("macroBranch".equals(eName)) {
 			try {
 				macro.readBranch(Integer.parseInt(attrs.get("id")), attrs.get("xml"));
@@ -2569,6 +2578,7 @@ public class MyXMLHandler implements DocHandler {
 			macro = new Macro(kernel, myCmdName);
 			macro.setPrimarySignatureDisabled(parseBoolean(attrs.get("primarySignatureDisabled")));
 			macroInputRestrictions = attrs.get("inputRestrictions");
+			macroPrompts.clear();
 			importedMacroName = StringUtil.toLowerCaseUS(cmdName);
 			String toolName = attrs.get("toolName");
 			macro.setToolName(toolName);
@@ -2614,6 +2624,13 @@ public class MyXMLHandler implements DocHandler {
 	private void endMacro() {
 		// cons now holds a reference to the macroConstruction
 		macro.initMacro(cons, macroInputLabels, macroOutputLabels);
+		macroPrompts.forEach((slot, prompt) -> {
+			try {
+				macro.setPrompt(slot, prompt);
+			} catch (IllegalArgumentException e) {
+				errors.add("Invalid tool parameter: " + macro.getCommandName());
+			}
+		});
 		if (macroInputRestrictions != null) {
 			String[] restrictions = macroInputRestrictions.split(",", -1);
 			try {

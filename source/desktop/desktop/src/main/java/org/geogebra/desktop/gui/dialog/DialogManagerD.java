@@ -28,6 +28,7 @@ import java.util.ResourceBundle;
 import javax.swing.JFileChooser;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.plaf.basic.BasicHTML;
 
 import org.geogebra.common.awt.GPoint;
 import org.geogebra.common.euclidian.EuclidianConstants;
@@ -328,8 +329,8 @@ public class DialogManagerD extends DialogManagerMinimal {
 			String title, String message, String initText, AsyncOperation<GeoNumberValue> callback) {
 		NumberInputHandler handler =
 				new NumberInputHandler(app.getKernel().getAlgebraProcessor(), callback, app);
-		InputDialogD id =
-				new InputDialogD((AppD) app, message, title, initText, false, handler, true, false, null);
+		InputDialogD id = new InputDialogD((AppD) app, plainPrompt(message), title,
+				initText, false, handler, true, true, null);
 		id.setVisible(true);
 	}
 
@@ -429,9 +430,15 @@ public class DialogManagerD extends DialogManagerMinimal {
 			String title, String message, String initText, AsyncOperation<GeoNumberValue> callback) {
 		NumberInputHandler handler =
 				new NumberInputHandler(app.getKernel().getAlgebraProcessor(), callback, app);
-		AngleInputDialogD id =
-				new AngleInputDialogD((AppD) app, message, title, initText, false, handler, true);
+		AngleInputDialogD id = new AngleInputDialogD((AppD) app, plainPrompt(message),
+				title, initText, false, handler, true);
+		id.inputPanel.selectText();
 		id.setVisible(true);
+	}
+
+	private static String plainPrompt(String message) {
+		// Imported tool prompts are plain text, even if they start with a Swing HTML tag.
+		return BasicHTML.isHTMLString(message) ? " " + message : message;
 	}
 
 	/**

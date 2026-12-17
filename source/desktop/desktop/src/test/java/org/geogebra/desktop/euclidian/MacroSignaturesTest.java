@@ -45,6 +45,7 @@ import org.geogebra.common.jre.io.MyXMLioJre;
 import org.geogebra.common.kernel.ConstructionDefaults;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroInput;
+import org.geogebra.common.kernel.MacroPrompt;
 import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.ModeSetter;
 import org.geogebra.common.kernel.StringTemplate;
@@ -207,6 +208,92 @@ class MacroSignaturesTest extends BaseUnitTest {
 		assertEquals(initialSteps, getConstruction().steps());
 		assertEquals(0, controller.selGeos());
 		assertEquals(mode, view.getMode());
+	}
+
+	@Test
+	void promptsUseConstantExpressionsWithoutChangingSampleObjects() {
+		GeoElement n = add("n = 3");
+		GeoElement angle = add("α = 60°");
+		assertEquals("3", MacroPrompt.fromSample(n).initial());
+		assertEquals("60°", MacroPrompt.fromSample(angle).initial());
+		int steps = getConstruction().steps();
+		for (String value : List.of("", "1/3", "sqrt(2)", "2π", "60°", "π/4")) {
+			assertTrue(new MacroPrompt("长度", value).isValid(getKernel()), value);
+		}
+		for (String value : List.of("n", "2n", "z", "n=9", "1/0", "2+", "true",
+				"(1,2)", "Delete(n)", "Random()", "2;3")) {
+			assertFalse(new MacroPrompt("", value).isValid(getKernel()), value);
+		}
+		assertEquals(steps, getConstruction().steps());
+		assertEquals(3, n.evaluateDouble());
+	}
+
+	@Test
+	void promptTextAndBlankAngleSurviveMergeSplitAndReload() throws Exception {
+		GeoElement a = add("A = (1, 0)");
+		GeoElement n = add("n = 3");
+		GeoElement angle = add("α = 60°");
+		Macro tool = tool("PromptCircle", a, n, "Circle(A,n)");
+		Macro other = tool("PromptTurn", a, angle, "Rotate(A,α)");
+		MacroPrompt radius = new MacroPrompt("半径 & \"r\" < 5", "sqrt(2)");
+		MacroPrompt rotation = new MacroPrompt("转角", "");
+		assertEquals("", tool.getSignatures().get(0).prompt(1).initial());
+		assertEquals("45°", other.getSignatures().get(0).prompt(1).initial());
+		tool.setPrompt(1, radius);
+		other.setPrompt(1, rotation);
+		tool.setShowInToolBar(false);
+		assertTrue(tool.addSignature(new MacroSignature(other, 1, 0)));
+		importTool(exportTool(tool));
+		var api = getApp().getGgbApi();
+		api.setBase64(api.getBase64());
+		Macro imported = getKernel().getMacro("PromptCircle1");
+		assertEquals(radius, imported.getSignatures().get(0).prompt(1));
+		MacroSignature alternate = imported.getSignatures().get(1);
+		assertEquals(rotation, alternate.prompt(0));
+		assertTrue(alternate.describe().contains("(转角)"));
+		Macro split = imported.copySignature(alternate, "SplitTurn");
+		assertEquals(rotation, split.getSignatures().get(0).prompt(0));
+	}
+
+	@Test
+	void sharedPromptsFallBackIndependentlyForMessageAndValue() throws Exception {
+		GeoElement a = add("A = (0, 0)");
+		GeoElement b = add("B = (2, 0)");
+		GeoElement g = add("g: y = 1");
+		GeoElement n = add("n = 2");
+		GeoElement angle = add("α = 60°");
+		Macro tool = tool("ScaledTurn", new GeoElement[] {a, n, angle, b},
+				add("Rotate(Dilate(B,n,A),α,A)"));
+		Macro other = tool("ScaledLine", new GeoElement[] {a, n, angle, g},
+				add("Rotate(Dilate(g,n,A),α,A)"));
+		tool.setPrompt(1, new MacroPrompt("倍率", "1/3"));
+		other.setPrompt(1, new MacroPrompt("倍率", "2"));
+		tool.setPrompt(2, new MacroPrompt("转角", "π/4"));
+		other.setPrompt(2, new MacroPrompt("方向", "π/4"));
+		assertTrue(tool.addSignature(other.getSignatures().get(0)));
+		List<MacroPrompt> seen = new ArrayList<>();
+		dialogManager = new DialogManagerNoGui(getApp(), new String[0]) {
+			@Override
+			public void showNumberInputDialog(String title, String message, String initText,
+					AsyncOperation<GeoNumberValue> callback) {
+				seen.add(new MacroPrompt(message, initText == null ? "" : initText));
+				callback.callback((GeoNumberValue) n);
+			}
+
+			@Override
+			public void showAngleInputDialog(String title, String message, String initText,
+					AsyncOperation<GeoNumberValue> callback) {
+				seen.add(new MacroPrompt(message, initText));
+			}
+		};
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		view.clickedGeo(a, false);
+		assertEquals(List.of(new MacroPrompt("倍率", ""),
+				new MacroPrompt(getApp().getLocalization().getMenu("Angle"), "π/4")), seen);
+		view.clickedGeo(angle, false);
+		view.clickedGeo(b, false);
+		assertEquals(0, view.getEuclidianController().selGeos());
 	}
 
 	@Test

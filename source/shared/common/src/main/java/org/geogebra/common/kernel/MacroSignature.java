@@ -167,11 +167,19 @@ public final class MacroSignature {
 		return slots.toString();
 	}
 
+	public MacroPrompt prompt(int index) {
+		return tool.getPrompt(slot(index));
+	}
+
+	String describeInput(int index) {
+		GeoElement sample = tool.getMacroInput()[slot(index)];
+		return prompt(index).describe(restriction(index).describe(sample, type(index)));
+	}
+
 	public String describe() {
 		StringJoiner types = new StringJoiner(", ", "(", ")");
 		for (int i = 0; i < size(); i++) {
-			GeoElement sample = tool.getMacroInput()[slot(i)];
-			types.add(restriction(i).describe(sample, type(i)));
+			types.add(describeInput(i));
 		}
 		return types.toString();
 	}
