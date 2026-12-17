@@ -34,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -298,8 +299,7 @@ public class AppWFull extends AppW implements HasKeyboard, MenuViewListener {
 	private List<String> functionVars = new ArrayList<>();
 	private OpenSearch search;
 	private CsvImportHandler csvImportHandler;
-	private ExamController examController;
-	private ExamControllerDelegateW examControllerDelegate;
+	private final ExamController examController;
 	private AutocompleteProvider autocompleteProvider;
 	private ExamEventBus examEventBus;
 	private InitialViewState initialViewState;
@@ -343,7 +343,7 @@ public class AppWFull extends AppW implements HasKeyboard, MenuViewListener {
 		initCoreObjects();
 
 		examController = suiteScope.examController;
-		examControllerDelegate = new ExamControllerDelegateW(this);
+		ExamControllerDelegateW examControllerDelegate = new ExamControllerDelegateW(this);
 		ExamControllerIntegrationW.setup(suiteScope, examControllerDelegate, examControllerDelegate);
 		ExamControllerIntegrationW.activate(this);
 		checkExamPerspective();
@@ -606,11 +606,13 @@ public class AppWFull extends AppW implements HasKeyboard, MenuViewListener {
 		MessageEvent<?> message = Js.uncheckedCast(event);
 		String editedMacroMessage = message.data.toString();
 		try {
-			JsPropertyMap<Object> messageProperties = JsObject.of(Global.JSON.parse(editedMacroMessage));
+			JsPropertyMap<Object> messageProperties =
+					JsObject.of(Objects.requireNonNull(Global.JSON.parse(editedMacroMessage)));
 			Object macroName = messageProperties.get(EDITED_MACRO_NAME_KEY);
 			if (macroName != null) {
 				getKernel().removeMacro(macroName.toString());
-				if (addMacroXML(messageProperties.get(EDITED_MACRO_XML_KEY).toString())) {
+				Object key = messageProperties.get(EDITED_MACRO_XML_KEY);
+				if (key != null && addMacroXML(key.toString())) {
 					setXML(getXML(), true);
 				}
 			}

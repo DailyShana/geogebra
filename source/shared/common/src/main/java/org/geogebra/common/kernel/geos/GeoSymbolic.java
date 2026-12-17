@@ -293,27 +293,25 @@ public class GeoSymbolic extends GeoElement
 	}
 
 	private ExpressionValue getNumericValueExpression() {
-		assert hasNumericValue();
 		GeoElementND twin = getTwinGeo();
 		if (twin != null && twin.isGeoAngle()) {
 			return twin;
 		} else if (numericValue != null) {
 			return numericValue;
 		} else {
-			assert twin != null;
+			assert twin != null : "twin cannot be null";
 			return twin;
 		}
 	}
 
 	private String getNumericValueString(StringTemplate tpl) {
-		assert hasNumericValue();
 		GeoElementND twin = getTwinGeo();
 		if (twin != null && twin.isGeoAngle()) {
 			return twin.toValueString(tpl);
 		} else if (numericValue != null) {
 			return numericValue.toValueString(tpl);
 		} else {
-			assert twin != null;
+			assert twin != null : "twin cannot be null";
 			return twin.toValueString(tpl.isLatex() ? tpl.deriveWithDisplayStyle() : tpl);
 		}
 	}
@@ -693,8 +691,7 @@ public class GeoSymbolic extends GeoElement
 			return Collections.emptyList();
 		}
 		ExpressionValue def = getDefinition().unwrap();
-		if (def instanceof FunctionNVar) {
-			FunctionNVar functionNVar = (FunctionNVar) def;
+		if (def instanceof FunctionNVar functionNVar) {
 			List<FunctionVariable> vars = Arrays.asList(functionNVar.getFunctionVariables());
 			if (vars.size() == 1) {
 				List<FunctionVariable> outVars = variablesFromOutput();
@@ -706,7 +703,7 @@ public class GeoSymbolic extends GeoElement
 				}
 			}
 			return vars;
-		} else if (getDefinition().getLocalVariables().size() > 0) {
+		} else if (!getDefinition().getLocalVariables().isEmpty()) {
 			List<String> localVariables = getDefinition().getLocalVariables();
 			return localVariables.stream()
 					.map((var) -> new FunctionVariable(kernel, var))

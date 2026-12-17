@@ -103,6 +103,10 @@ final class ToolNumberInput {
 		if (value == null || id != request || !isWaiting()) {
 			return;
 		}
+		if (mode == MODE_REGULAR_POLYGON && !DialogManager.checkPolygonSize(value,
+				ec.getApplication(), ec.getApplication().getErrorHandler())) {
+			return;
+		}
 		int tool = mode;
 		GeoElement[] geos = ec.getSelectedGeoList().toArray(new GeoElement[0]);
 		GeoPointND[] points = ec.getSelectedPointList().toArray(new GeoPointND[0]);

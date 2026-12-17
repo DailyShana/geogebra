@@ -16,6 +16,8 @@
 
 package org.geogebra.web.full.gui.toolbarpanel.tableview.dataimport;
 
+import java.util.Objects;
+
 import org.geogebra.common.gui.view.table.TableValuesView;
 import org.geogebra.common.gui.view.table.importer.DataImporter;
 import org.geogebra.web.full.gui.dialog.OverwriteDataDialog;
@@ -34,7 +36,7 @@ import elemental2.dom.HTMLInputElement;
 import jsinterop.base.Js;
 
 public final class CsvImportHandler {
-	private AppW appW;
+	private final AppW appW;
 	private DataImportSnackbar progressSnackbar;
 	private final Command csvHandler = () -> {
 		FileUpload csvChooser = getCSVChooser();
@@ -42,7 +44,7 @@ public final class CsvImportHandler {
 			csvChooser.click();
 		} else {
 			DialogData data = new DialogData(null, "Cancel", "Overwrite");
-			OverwriteDataDialog overwriteDataDialog = new OverwriteDataDialog(appW, data);
+			OverwriteDataDialog overwriteDataDialog = new OverwriteDataDialog(getApp(), data);
 			overwriteDataDialog.setOnPositiveAction(csvChooser::click);
 			overwriteDataDialog.show();
 		}
@@ -58,13 +60,14 @@ public final class CsvImportHandler {
 		el.setAttribute("accept", ".csv");
 		Dom.addEventListener(el, "change", event -> {
 			HTMLInputElement input = Js.uncheckedCast(el);
-			File fileToHandle = input.files.getAt(0);
-
-			progressSnackbar = new DataImportSnackbar(appW, fileToHandle.name);
-			getTable().getTableValuesModel().removeAllColumns();
-			getTable().clearView();
-			getTable().getTableValuesModel().setOnDataImportedRunnable(progressSnackbar::hide);
-			openCSV(fileToHandle);
+			File fileToHandle = Objects.requireNonNull(input.files).getAt(0);
+			if (fileToHandle != null) {
+				progressSnackbar = new DataImportSnackbar(appW, fileToHandle.name);
+				getTable().getTableValuesModel().removeAllColumns();
+				getTable().clearView();
+				getTable().getTableValuesModel().setOnDataImportedRunnable(progressSnackbar::hide);
+				openCSV(fileToHandle);
+			}
 		});
 
 		return csvChooser;
@@ -79,8 +82,10 @@ public final class CsvImportHandler {
 		String fileName = fileToHandle.name;
 		reader.addEventListener("load", (event) -> {
 			if (reader.readyState == FileReader.DONE) {
-				String fileStr = reader.result.asString();
-				importData(DomGlobal.atob(fileStr.substring(fileStr.indexOf(",") + 1)), fileName);
+				String fileStr = Objects.requireNonNull(reader.result).asString();
+				if (fileStr != null) {
+					importData(DomGlobal.atob(fileStr.substring(fileStr.indexOf(",") + 1)), fileName);
+				}
 			}
 		});
 		reader.readAsDataURL(fileToHandle);
@@ -98,5 +103,9 @@ public final class CsvImportHandler {
 
 	private TableValuesView getTable() {
 		return (TableValuesView) appW.getGuiManager().getTableValuesView();
+	}
+
+	private AppW getApp() {
+		return appW;
 	}
 }

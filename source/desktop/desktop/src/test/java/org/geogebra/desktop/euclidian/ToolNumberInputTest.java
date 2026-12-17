@@ -38,6 +38,7 @@ import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoNumberValue;
 import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.main.DialogManager;
+import org.geogebra.common.main.error.ErrorHandler;
 import org.geogebra.common.util.AsyncOperation;
 import org.geogebra.desktop.headless.AppDNoGui;
 import org.geogebra.desktop.main.LocalizationD;
@@ -54,6 +55,7 @@ class ToolNumberInputTest extends BaseUnitTest {
 	private AsyncOperation<GeoNumberValue> number;
 	private DialogManager.AngleInputCallback angle;
 	private String initial;
+	private int errors;
 
 	@Override
 	public AppCommon createAppCommon() {
@@ -61,6 +63,11 @@ class ToolNumberInputTest extends BaseUnitTest {
 			@Override
 			public boolean isDesktop() {
 				return true;
+			}
+
+			@Override
+			public ErrorHandler getErrorHandler() {
+				return dialogs == null ? super.getErrorHandler() : (DialogManagerNoGui) dialogs;
 			}
 
 			@Override
@@ -74,6 +81,11 @@ class ToolNumberInputTest extends BaseUnitTest {
 	void setupDialogs() {
 		view = getApp().getEuclidianView1();
 		dialogs = new DialogManagerNoGui(getApp(), new String[0]) {
+			@Override
+			public void showError(String message) {
+				errors++;
+			}
+
 			@Override
 			public void showNumberInputDialog(String title, String message, String initText,
 					AsyncOperation<GeoNumberValue> callback) {
@@ -218,6 +230,26 @@ class ToolNumberInputTest extends BaseUnitTest {
 		assertEquals(2, prompts);
 		view.setMode(MODE_MOVE, ModeSetter.TOOLBAR);
 		assertEquals(steps, getConstruction().steps());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void excessivePolygonSizeKeepsPointsForRetry(boolean pick) {
+		GeoElement tooMany = add("n=1001");
+		GeoElement valid = add("m=4");
+		start(MODE_REGULAR_POLYGON);
+		int steps = getConstruction().steps();
+		if (pick) {
+			view.clickedGeo(tooMany, false);
+		} else {
+			number.callback((GeoNumberValue) tooMany);
+		}
+		assertEquals(1, errors);
+		assertEquals(steps, getConstruction().steps());
+		assertEquals(2, view.getEuclidianController().selPoints());
+		view.clickedGeo(valid, false);
+		assertTrue(valid.hasChildren());
+		assertEquals(0, view.getEuclidianController().selPoints());
 	}
 
 	private static TestEvent pan(int x, int y) {

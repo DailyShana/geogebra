@@ -16,8 +16,6 @@
 
 package org.geogebra.common.main;
 
-import org.geogebra.editor.share.util.SumProductHelper;
-
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -32,27 +30,14 @@ public enum PreviewFeature {
 	IMPLICIT_SURFACES,
 	/** APPS-5763 */
 	IMPLICIT_PLOTTER,
-	/** SolveQuartic in CAS GGB-1635 */
-	SOLVE_QUARTIC,
 	/** TRAC-4845 */
 	LOG_AXES,
 	/** GGB-2255 */
 	GEOMETRIC_DISCOVERY,
 	/** APPS-5641 */
 	IB_EXAM,
-	/**
-	 * MOW-1935
-	 */
-	STICKY_NOTES,
-	/** APPS-8121 */
-	MATH_TEMPLATES,
 	/** APPS-8112 two fingers navigate the Graphics View while a tool is active */
 	TWO_FINGER_NAVIGATION_WITH_TOOLS;
-
-	// The editor can't access preview features; remove this with MATH_TEMPLATES (APPS-8194)
-	static {
-		SumProductHelper.setTemplatesEnabled(MATH_TEMPLATES::isAvailable);
-	}
 
 	/**
 	 * Global flag to activate preview features.

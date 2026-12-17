@@ -31,13 +31,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.geogebra.common.AppCommonFactory;
+import org.geogebra.common.awt.GPoint2D;
 import org.geogebra.common.contextmenu.MathTemplateContextMenuItem;
 import org.geogebra.common.jre.headless.AppCommon;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoFunction;
 import org.geogebra.common.kernel.kernelND.GeoElementND;
 import org.geogebra.common.keyboard.LocalizedTemplateKeyProvider;
-import org.geogebra.common.main.PreviewFeature;
 import org.geogebra.common.main.ScreenReader;
 import org.geogebra.editor.share.catalog.Tag;
 import org.geogebra.editor.share.controller.CursorController;
@@ -47,14 +47,12 @@ import org.geogebra.editor.share.tree.FunctionNode;
 import org.geogebra.editor.share.tree.SequenceNode;
 import org.geogebra.editor.share.util.PiecewiseControl;
 import org.geogebra.editor.share.util.PiecewiseHelper;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import com.himamis.retex.renderer.share.CursorBox;
 import com.himamis.retex.renderer.share.platform.FactoryProvider;
 
 class PiecewiseEditorTests {
@@ -80,11 +78,6 @@ class PiecewiseEditorTests {
 	void setUp() {
 		app = AppCommonFactory.create();
 		checker = new EditorChecker(app);
-	}
-
-	@AfterEach
-	void tearDown() {
-		PreviewFeature.setPreviewFeaturesEnabled(false);
 	}
 
 	private static Integer[] expression(int caseIndex, int offset) {
@@ -700,8 +693,8 @@ class PiecewiseEditorTests {
 		MathFieldInternal mathFieldInternal = getMathFieldInternal();
 		SequenceNode root = mathFieldInternal.getFormula().getRootNode();
 		SequenceNode field = getPiecewise().getChild(zone);
-		// Hit testing lays the formula out again from its TeX form, which has to agree with
-		// what is drawn. Measure from the start of the structure: what comes before it is not
+		// Hit testing lays the formula out again, which has to agree with what is drawn. Measure from
+		// the start of the structure: what comes before it is not
 		// laid out by the code under test.
 		double[] drawnOrigin = getDrawnCaret(root, 2);
 		double[] drawn = getDrawnCaret(field, offset);
@@ -799,7 +792,6 @@ class PiecewiseEditorTests {
 
 	@Test
 	void existingFunctionShouldOpenAsPiecewise() {
-		PreviewFeature.setPreviewFeaturesEnabled(true);
 		edit(evaluate("f(x)=If(x<0, 2x+5, If(x<3, 3, -x))"));
 		assertEquals(3, PiecewiseHelper.getCaseCount(getPiecewise()));
 		assertTrue(PiecewiseHelper.isOtherwise(PiecewiseHelper.getCondition(getPiecewise(), 2)));
@@ -808,7 +800,6 @@ class PiecewiseEditorTests {
 
 	@Test
 	void existingSingleConditionFunctionShouldOpenWithOneCase() {
-		PreviewFeature.setPreviewFeaturesEnabled(true);
 		edit(evaluate("f(x)=x, x<1"));
 		assertEquals(1, PiecewiseHelper.getCaseCount(getPiecewise()));
 		checker.left(1).checkCaret(3, 1, 2);
@@ -817,7 +808,6 @@ class PiecewiseEditorTests {
 
 	@Test
 	void existingFunctionShouldBeEditable() {
-		PreviewFeature.setPreviewFeaturesEnabled(true);
 		edit(evaluate("f(x)=If(x<1, x, 4)"));
 		checker.left(1).type("x<3");
 		press(addCaseButton());
@@ -834,7 +824,6 @@ class PiecewiseEditorTests {
 
 	@Test
 	void removingConditionOfSingleCaseShouldGiveUnrestrictedFunction() {
-		PreviewFeature.setPreviewFeaturesEnabled(true);
 		edit(evaluate("f(x)=x, x<1"));
 		checker.left(1).repeatKey(VK_BACK_SPACE, 3);
 		assertEquals("f(x) = x", submit().getDefinitionForInputBar());
@@ -901,9 +890,10 @@ class PiecewiseEditorTests {
 
 	private double[] getHitTestCaret(SequenceNode field, int offset) {
 		MathFieldInternal mathFieldInternal = getMathFieldInternal();
-		mathFieldInternal
+		GPoint2D caret = mathFieldInternal
 				.getMathFieldController()
-				.updateCursorPosition(mathFieldInternal.getFormula(), field, offset);
-		return new double[] {CursorBox.startX, CursorBox.startY};
+				.measureCaretPositions(mathFieldInternal.getFormula(), mathFieldInternal.getEditorState())
+				.getPosition(field, offset);
+		return new double[] {caret.getX(), caret.getY()};
 	}
 }

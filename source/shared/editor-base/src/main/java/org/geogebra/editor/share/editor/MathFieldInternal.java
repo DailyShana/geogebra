@@ -24,7 +24,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
+import org.geogebra.common.awt.GPoint2D;
 import org.geogebra.editor.share.catalog.Tag;
+import org.geogebra.editor.share.controller.CaretPositions;
 import org.geogebra.editor.share.controller.CursorController;
 import org.geogebra.editor.share.controller.CursorController.Traversal;
 import org.geogebra.editor.share.controller.EditorState;
@@ -59,7 +61,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import com.google.j2objc.annotations.Weak;
-import com.himamis.retex.renderer.share.CursorBox;
 import com.himamis.retex.renderer.share.SelectionBox;
 import com.himamis.retex.renderer.share.TeXIcon;
 import com.himamis.retex.renderer.share.platform.FactoryProvider;
@@ -258,7 +259,7 @@ public class MathFieldInternal implements KeyListener, FocusListener, ClickListe
 	 * @param path
 	 *            caret path
 	 */
-	public void setCaretPath(ArrayList<Integer> path) {
+	public void setCaretPath(List<Integer> path) {
 		CursorController.setPath(path, getEditorState());
 		mathFieldController.updateWithCursor(formula, editorState);
 	}
@@ -475,26 +476,24 @@ public class MathFieldInternal implements KeyListener, FocusListener, ClickListe
 			}
 			Node cursor =
 					editorState.getCursorField(editorState.getSelectionEnd() != null && selectionLeft(x));
-
-			moveToSelection(x, y);
+			boolean tapOnCaret = moveToSelectionAndCheckTapOnCaret(x, y);
 
 			editorState.resetSelection();
 
-			if (selectionMode && mousePositionChanged(x, y)) {
+			if (selectionMode && mousePositionChanged(x, y) && cursor != null) {
 				editorState.extendSelection(selectionLeft(x));
 				editorState.extendSelection(cursor);
 			}
 
-			// TODO only hide copy button only when no selection
-			// (see commented below, MOB-567 and MOB-568)
-			mathField.hideCopyPasteButtons();
-			/*
-			 * if (!editorState.hasSelection()){ mathField.hideCopyButton(); }
-			 */
 			update(false);
 
 			mathField.showKeyboard();
 			mathField.requestViewFocus();
+			if (tapOnCaret) {
+				mathField.showCopyPasteButtons();
+			} else {
+				mathField.hideCopyPasteButtons();
+			}
 		}
 
 		mouseDownPos = null;
@@ -530,7 +529,7 @@ public class MathFieldInternal implements KeyListener, FocusListener, ClickListe
 	}
 
 	/**
-	 * says if dragging over should select or swype
+	 * says if dragging over should select or swipe
 	 *
 	 * @param flag
 	 *            flag
@@ -544,33 +543,46 @@ public class MathFieldInternal implements KeyListener, FocusListener, ClickListe
 				&& (Math.abs(x - mouseDownPos[0]) > 10 || Math.abs(y - mouseDownPos[1]) > 10);
 	}
 
+	private boolean moveToSelectionAndCheckTapOnCaret(int x, int y) {
+		boolean canTapOnCaret =
+				!selectionMode && mathField.hasFocus() && !readOnly && !editorState.hasSelection();
+		SequenceNode caretNode = editorState.getCurrentNode();
+		int caretOffset = editorState.getCurrentOffset();
+		moveToSelection(x, y);
+		return canTapOnCaret
+				&& caretNode == editorState.getCurrentNode()
+				&& caretOffset == editorState.getCurrentOffset();
+	}
+
 	private void moveToSelection(int x, int y) {
 		this.moveToSelectionIterative(x, y);
 	}
 
 	private void moveToSelectionIterative(int x, int y) {
+		CaretPositions caretPositions = mathFieldController.measureCaretPositions(formula, editorState);
 		CursorController.firstField(
 				editorState, editorState.getRootNode().extractLocked(), Traversal.SELECTABLE_FIELDS);
-		double dist = Integer.MAX_VALUE;
+		double dist = Double.POSITIVE_INFINITY;
 		SequenceNode closestComponent = null;
 		int closestOffset = -1;
 		do {
-			if (!piecewiseController.isCursorTarget(x, y, editorState.getCurrentNode())) {
+			SequenceNode field = editorState.getCurrentNode();
+			if (!piecewiseController.isCursorTarget(x, y, field)) {
 				continue;
 			}
-			mathFieldController.updateCursorPosition(
-					formula, editorState.getCurrentNode(), editorState.getCurrentOffset());
-			double currentDist = Math.abs(x - CursorBox.startX) + Math.abs(y - CursorBox.startY);
+			GPoint2D caret = caretPositions.getPosition(field, editorState.getCurrentOffset());
+			if (caret == null) {
+				continue;
+			}
+			double currentDist = Math.abs(x - caret.getX()) + Math.abs(y - caret.getY());
 			if (currentDist < dist) {
 				dist = currentDist;
-				closestComponent = editorState.getCurrentNode();
+				closestComponent = field;
 				closestOffset = editorState.getCurrentOffset();
 			}
 		} while (CursorController.nextCharacter(editorState, false, Traversal.SELECTABLE_FIELDS));
 		if (closestComponent != null) {
 			moveCaretToClosestValidPoint(closestComponent, closestOffset);
-			mathFieldController.updateCursorPosition(
-					formula, editorState.getCurrentNode(), editorState.getCurrentOffset());
 		}
 	}
 
@@ -603,7 +615,9 @@ public class MathFieldInternal implements KeyListener, FocusListener, ClickListe
 		editorState.extendSelection(selectionLeft(x));
 		editorState.setCurrentNode(current);
 		editorState.setCurrentOffset(offset);
-		editorState.extendSelection(cursor);
+		if (cursor != null) {
+			editorState.extendSelection(cursor);
+		}
 
 		mathFieldController.update(formula, editorState, false);
 	}

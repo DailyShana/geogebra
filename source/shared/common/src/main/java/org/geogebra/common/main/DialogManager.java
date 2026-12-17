@@ -584,7 +584,11 @@ public abstract class DialogManager {
 				return;
 			}
 
-			doRegularPolygon(ec, geoPoint1, geoPoint2, (GeoNumberValue) result[0], direction);
+			GeoNumberValue vertices = (GeoNumberValue) result[0];
+			success = checkPolygonSize(vertices, app, handler);
+			if (success) {
+				doRegularPolygon(ec, geoPoint1, geoPoint2, vertices, direction);
+			}
 			if (cb != null) {
 				cb.callback(success);
 			}
@@ -593,6 +597,15 @@ public abstract class DialogManager {
 		kernel
 				.getAlgebraProcessor()
 				.processAlgebraCommandNoExceptionHandling(inputString, false, handler, true, checkNumber);
+	}
+
+	/** Check the vertex limit before consuming the selected points. */
+	public static boolean checkPolygonSize(GeoNumberValue vertices, App app, ErrorHandler handler) {
+		if (Math.round(vertices.getDouble()) > GeoPolygon.POLYGON_MAX_POINTS) {
+			handler.showError(Errors.InvalidInput.getError(app.getLocalization()));
+			return false;
+		}
+		return true;
 	}
 
 	/** Construct a regular polygon with an already resolved vertex count. */

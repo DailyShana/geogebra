@@ -1,3 +1,4 @@
+import '../../support/embed/commands.js'
 import {selectors} from '@geogebra/web-test-harness/selectors'
 
 function terminalLog(violations) {
@@ -71,11 +72,32 @@ describe('Accessibility test', () => {
         cy.get(".AutoCompleteTextFieldW input").first().should('have.value', 'a = 1 + 32');
     });
 
+    it("Linear notation: shift tab", () => {
+        cy.window().then(win => {
+            win.ggbApplet.setXML('<geogebra format="5.0"><kernel><algebraStyle val="4"/></kernel></geogebra>');
+            win.ggbApplet.evalCommand('a=1+2');
+            win.ggbApplet.evalCommand('b=1+2');
+            win.ggbApplet.evalCommand('c=1+2');
+        })
+        selectors.euclidianView.get()
+            .mouseEvent('down', 100, 40)
+        pressTab();
+        pressTab();
+        pressTab();
+        pressTab();
+        cy.pressShiftTab();
+        cy.get(".avItem.avSelectedRow.keyboardFocus input").should('have.value', 'c = 1 + 2');
+        cy.pressShiftTab();
+        cy.get(".avItem.avSelectedRow.keyboardFocus input").should('have.value', 'b = 1 + 2');
+        cy.pressShiftTab();
+        cy.get(".avItem.avSelectedRow.keyboardFocus input").should('have.value', 'a = 1 + 2');
+    });
+
     it("Table dialog", () => {
         cy.get(".avDummyLabel").click();
         cy.writeInAVInput("x+1{enter}");
         cy.get("[data-test='algebraItemMore1'").click()
-        cy.get("[data-test='menuCreateTableValues']").click()
+        cy.get("[data-test='menuTableOfValues']").click()
         cy.get("button").contains("OK").click();
         cy.get(".tvTable td").first().click();
         cy.wait(1000)

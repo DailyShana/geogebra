@@ -16,6 +16,9 @@
 
 package org.geogebra.web.full.gui.toolbarpanel.spreadsheet;
 
+import java.util.Objects;
+
+import org.geogebra.common.gui.AccessibilityGroup;
 import org.geogebra.common.gui.FocusableComponent;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.main.App;
@@ -198,8 +201,8 @@ public final class SpreadsheetPanel extends FlowPanel
 					KeyCodes keyCode = KeyCodeUtil.translateGWTCode(evt.getNativeKeyCode());
 					if (keyCode == KeyCodes.TAB && shouldTabLeaveSpreadsheet()) {
 						boolean handled = evt.isShiftKeyDown()
-								? app.getAccessibilityManager().focusPrevious()
-								: app.getAccessibilityManager().focusNext();
+								? app.getAccessibilityManager().focusPrevious(AccessibilityGroup.SPREADSHEET)
+								: app.getAccessibilityManager().focusNext(AccessibilityGroup.SPREADSHEET);
 
 						if (handled) {
 							evt.stopPropagation();
@@ -259,15 +262,19 @@ public final class SpreadsheetPanel extends FlowPanel
 	 */
 	private void setupTouchAndMouseEvents(GlobalHandlerRegistry registry, FlowPanel scrollContent) {
 		registry.addEventListener(scrollContent.getElement(), BrowserEvents.TOUCHMOVE, event -> {
-			Touch touch = ((TouchEvent) event).touches.getAt(0);
-			LongTouchManager.getInstance().cancelIfDragged(touch.clientX, touch.clientY);
+			Touch touch = Objects.requireNonNull(((TouchEvent) event).touches).getAt(0);
+			if (touch != null) {
+				LongTouchManager.getInstance().cancelIfDragged(touch.clientX, touch.clientY);
+			}
 			if (isTouchDragging) {
 				event.preventDefault();
 			}
 		});
 		registry.addEventListener(scrollContent.getElement(), BrowserEvents.TOUCHSTART, event -> {
-			Touch touch = ((TouchEvent) event).touches.getAt(0);
-			LongTouchManager.getInstance().scheduleTimer(this, touch.clientX, touch.clientY);
+			Touch touch = Objects.requireNonNull(((TouchEvent) event).touches).getAt(0);
+			if (touch != null) {
+				LongTouchManager.getInstance().scheduleTimer(this, touch.clientX, touch.clientY);
+			}
 			event.stopPropagation();
 		});
 		registry.addEventListener(
