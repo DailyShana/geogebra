@@ -28,7 +28,9 @@ import javax.swing.JRadioButton;
 import javax.swing.text.JTextComponent;
 
 import org.geogebra.common.gui.InputHandler;
+import org.geogebra.common.gui.dialog.handler.NumberInputHandler;
 import org.geogebra.common.gui.view.algebra.DialogType;
+import org.geogebra.common.main.DialogManager.AngleInputCallback;
 import org.geogebra.common.util.StringUtil;
 import org.geogebra.desktop.main.AppD;
 
@@ -42,6 +44,15 @@ public class AngleInputDialogD extends InputDialogD {
 
 	protected JRadioButton rbCounterClockWise;
 	protected JRadioButton rbClockWise;
+	private boolean reverseOrientation;
+
+	AngleInputDialogD(AppD app, String message, String title, String initial,
+			boolean reverseOrientation, AngleInputCallback callback) {
+		this(app, message, title, initial, false, null, true);
+		this.reverseOrientation = reverseOrientation;
+		setInputHandler(new NumberInputHandler(app.getKernel().getAlgebraProcessor(),
+				value -> callback.onAngle(value, rbClockWise.isSelected(), inputPanel.getText()), app));
+	}
 
 	/**
 	 * Input Dialog for a GeoAngle object.
@@ -124,7 +135,7 @@ public class AngleInputDialogD extends InputDialogD {
 				String inputText = inputPanel.getText();
 
 				// negative orientation ?
-				if (rbClockWise.isSelected()) {
+				if (rbClockWise.isSelected() != reverseOrientation) {
 					inputText = "-(" + inputText + ")";
 				}
 

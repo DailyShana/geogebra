@@ -251,6 +251,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 	@Weak
 	protected final SelectionManager selection;
+	private final ToolNumberInput toolNumberInput = new ToolNumberInput(this);
 
 	protected final Localization localization;
 	private final SpotlightController spotlightController;
@@ -614,8 +615,11 @@ public abstract class EuclidianController implements SpecialPointsListener {
 				&& getSpecialBoundingBox() == null;
 	}
 
-	private static boolean modeCreatesHelperPoints(int mode2) {
+	private boolean modeCreatesHelperPoints(int mode2) {
 		switch (mode2) {
+			case EuclidianConstants.MODE_ROTATE_BY_ANGLE:
+			case EuclidianConstants.MODE_DILATE_FROM_POINT:
+				return usesToolNumberInput();
 			case EuclidianConstants.MODE_SEGMENT:
 			case EuclidianConstants.MODE_SEGMENT_FIXED:
 			case EuclidianConstants.MODE_JOIN:
@@ -3100,6 +3104,9 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 		// we got the point
 		if (selPoints() == 1) {
+			if (deferToolNumber(selPreview)) {
+				return false;
+			}
 			// get length of segment
 			getDialogManager()
 					.showNumberInputDialogSegmentFixed(
@@ -3124,6 +3131,9 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 		// we got the points
 		if ((selPoints() == 2) || (selSegments() == 1)) {
+			if (deferToolNumber(selPreview)) {
+				return null;
+			}
 			GeoElement[] selGeos = getSelectedGeos();
 
 			getDialogManager()
@@ -3540,6 +3550,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	 *            call (or not) updateSelection()
 	 */
 	public void clearSelections(boolean repaint, boolean updateSelection) {
+		toolNumberInput.reset();
 		selection.clearLists();
 		clearSelectionsKeepLists(repaint, updateSelection);
 	}
@@ -3561,6 +3572,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	 * Clear selection and repaint.
 	 */
 	public final void clearSelected() {
+		toolNumberInput.reset();
 		selection.clearLists();
 		view.repaintView();
 	}
@@ -3846,6 +3858,9 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 		// we got the rotation center point
 		if (selPoints() == 1 && selGeos() > 1) {
+			if (deferToolNumber(selPreview)) {
+				return null;
+			}
 			GeoElement[] selGeos = getSelectedGeos();
 
 			getDialogManager()
@@ -3884,6 +3899,9 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 		// we got the mirror point
 		if (selPoints() == 1) {
+			if (deferToolNumber(selPreview)) {
+				return null;
+			}
 			GeoElement[] selGeos = getSelectedGeos();
 
 			getDialogManager()
@@ -4270,6 +4288,9 @@ public abstract class EuclidianController implements SpecialPointsListener {
 		addSelectedPoint(hits, 2, false, selPreview);
 
 		if (selPoints() == 2) {
+			if (deferToolNumber(selPreview)) {
+				return false;
+			}
 			GeoPointND[] points = getSelectedPointsND();
 			getDialogManager()
 					.showNumberInputDialogRegularPolygon(
@@ -4632,6 +4653,9 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 		// we got the center point
 		if (selPoints() == 1) {
+			if (deferToolNumber(selPreview)) {
+				return false;
+			}
 			getDialogManager()
 					.showNumberInputDialogCirclePointRadius(
 							localization.getMenu(EuclidianConstants.getModeText(mode)),
@@ -4963,6 +4987,24 @@ public abstract class EuclidianController implements SpecialPointsListener {
 		return false;
 	}
 
+	private boolean usesToolNumberInput() {
+		return app.isDesktop() && !view.isEuclidianView3D();
+	}
+
+	// Keep the selected objects until the final argument is actually supplied.
+	private boolean deferToolNumber(boolean preview) {
+		if (!usesToolNumberInput()) {
+			return false;
+		}
+		if (!preview) {
+			if (mode == EuclidianConstants.MODE_CIRCLE_POINT_RADIUS) {
+				firstSelectedPoint = null;
+			}
+			toolNumberInput.start(mode);
+		}
+		return true;
+	}
+
 	protected boolean switchModeForProcessMode(
 			Hits hits,
 			boolean isControlDown,
@@ -4971,6 +5013,10 @@ public abstract class EuclidianController implements SpecialPointsListener {
 			boolean selectionPreview) {
 		boolean changedKernel = false;
 		GeoElementND[] ret = null;
+
+		if (toolNumberInput.isWaiting()) {
+			return toolNumberInput.process(hits, selectionPreview, callback);
+		}
 
 		switch (mode) {
 			case EuclidianConstants.MODE_MOVE:
@@ -5361,6 +5407,10 @@ public abstract class EuclidianController implements SpecialPointsListener {
 			// do nothing
 		}
 
+		if (toolNumberInput.isWaiting() && !selectionPreview) {
+			clearJustCreatedGeos();
+			return toolNumberInput.process(new Hits(), false, callback);
+		}
 		return endOfSwitchModeForProcessMode(ret, changedKernel, callback, selectionPreview);
 	}
 
@@ -6068,6 +6118,9 @@ public abstract class EuclidianController implements SpecialPointsListener {
 		Hits hits;
 		boolean changedKernel = kernelChanged;
 		boolean focusNeeded = true;
+		if (toolNumberInput.isWaiting()) {
+			return false;
+		}
 		switch (evMode) {
 			case EuclidianConstants.MODE_TRANSLATE_BY_VECTOR:
 			case EuclidianConstants.MODE_DILATE_FROM_POINT:
@@ -9271,7 +9324,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 			Hits hits = view.getHits();
 			switchModeForRemovePolygons(hits);
-			dontClearSelection = !hits.isEmpty();
+			dontClearSelection = !hits.isEmpty() || toolNumberInput.isWaiting();
 			if (hasNoHitsDisablingModeForShallMoveView(hits, event)
 					|| needsAxisZoom(hits, event)
 					|| specialMoveEvent(event)) {
@@ -10048,7 +10101,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 			handleMowSelectionRelease();
 		}
 
-		if (!event.isRightClick() && isModeCreatingObjectsByDrag()) {
+		if (!event.isRightClick() && !toolNumberInput.isWaiting() && isModeCreatingObjectsByDrag()) {
 			int eventX = event.getX();
 			int eventY = event.getY();
 			if (withinPointSelectionDistance(startPosition, event)) {
@@ -11903,6 +11956,9 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	protected void switchModeForMousePressed(AbstractEvent e) {
 		startPosition = new GPoint(e.getX(), e.getY());
 
+		if (toolNumberInput.isWaiting()) {
+			return;
+		}
 		switchModeForMousePressedND(e);
 
 		if (this.selPoints() == 0

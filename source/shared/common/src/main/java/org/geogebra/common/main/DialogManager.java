@@ -307,6 +307,18 @@ public abstract class DialogManager {
 	public abstract void showAngleInputDialog(
 			String title, String message, String initText, AsyncOperation<GeoNumberValue> callback);
 
+	/** The signed value alone cannot distinguish a negative angle from clockwise input. */
+	@FunctionalInterface
+	public interface AngleInputCallback {
+		void onAngle(GeoNumberValue value, boolean clockwise, String text);
+	}
+
+	/** Angle input with explicit orientation for tools in a possibly mirrored view. */
+	public void showAngleInputDialog(String title, String message, String initText,
+			boolean reverseOrientation, AngleInputCallback callback) {
+		showAngleInputDialog(title, message, initText, value -> callback.onAngle(value, false, null));
+	}
+
 	/**
 	 * @param x screen x-coordinate for the button
 	 * @param y screen y-coordinate for the button
@@ -465,35 +477,7 @@ public abstract class DialogManager {
 							defaultRotateAngle = angleText;
 						}
 
-						if (polys.length == 1) {
-
-							GeoElement[] geos = creator.createGeos(ec, polys[0], num);
-							if (geos != null) {
-								app.storeUndoInfoAndStateForModeStarting();
-								ec.memorizeJustCreatedGeos(geos);
-								kernel.notifyRepaint();
-							}
-							if (callback != null) {
-								callback.callback(defaultRotateAngle);
-							}
-							return;
-						}
-						ArrayList<GeoElement> ret = new ArrayList<>();
-						for (int i = 0; i < selGeos.length; i++) {
-							if (selGeos[i] != creator.getPivot()) {
-								if (selGeos[i] instanceof Transformable) {
-									ret.addAll(Arrays.asList(creator.createGeos(ec, selGeos[i], num)));
-								} else if (selGeos[i].isGeoPolygon()) {
-									ret.addAll(Arrays.asList(creator.createGeos(ec, selGeos[i], num)));
-								}
-							}
-						}
-						if (!ret.isEmpty()) {
-							app.storeUndoInfoAndStateForModeStarting();
-							ec.memorizeJustCreatedGeos(ret);
-							kernel.notifyRepaint();
-						}
-
+						doRotate(app, polys, creator, selGeos, ec, num);
 					} else {
 						if (result.length > 0) {
 							numberExpectedError(eh, app);
@@ -503,6 +487,29 @@ public abstract class DialogManager {
 						callback.callback(success ? defaultRotateAngle : null);
 					}
 				});
+	}
+
+	/** Rotate the selected objects using an already resolved angle. */
+	public static void doRotate(App app, GeoPolygon[] polys, CreateGeoForRotate creator,
+			GeoElement[] selGeos, EuclidianController ec, GeoNumberValue num) {
+		ArrayList<GeoElement> result = new ArrayList<>();
+		if (polys.length == 1) {
+			GeoElement[] geos = creator.createGeos(ec, polys[0], num);
+			if (geos != null) {
+				result.addAll(Arrays.asList(geos));
+			}
+		} else {
+			for (GeoElement geo : selGeos) {
+				if (geo != creator.getPivot() && (geo instanceof Transformable || geo.isGeoPolygon())) {
+					result.addAll(Arrays.asList(creator.createGeos(ec, geo, num)));
+				}
+			}
+		}
+		if (!result.isEmpty()) {
+			app.storeUndoInfoAndStateForModeStarting();
+			ec.memorizeJustCreatedGeos(result);
+			app.getKernel().notifyRepaint();
+		}
 	}
 
 	/**
@@ -577,14 +584,7 @@ public abstract class DialogManager {
 				return;
 			}
 
-			GeoElement[] geos = ec.getCompanion()
-					.regularPolygon(geoPoint1, geoPoint2, (GeoNumberValue) result[0], direction);
-			GeoElement[] onlypoly = {null};
-			if (geos != null) {
-				onlypoly[0] = geos[0];
-				app.storeUndoInfoAndStateForModeStarting();
-				ec.memorizeJustCreatedGeos(onlypoly);
-			}
+			doRegularPolygon(ec, geoPoint1, geoPoint2, (GeoNumberValue) result[0], direction);
 			if (cb != null) {
 				cb.callback(success);
 			}
@@ -593,6 +593,16 @@ public abstract class DialogManager {
 		kernel
 				.getAlgebraProcessor()
 				.processAlgebraCommandNoExceptionHandling(inputString, false, handler, true, checkNumber);
+	}
+
+	/** Construct a regular polygon with an already resolved vertex count. */
+	public static void doRegularPolygon(EuclidianController ec, GeoPointND first,
+			GeoPointND second, GeoNumberValue count, GeoCoordSys2D direction) {
+		GeoElement[] geos = ec.getCompanion().regularPolygon(first, second, count, direction);
+		if (geos != null && geos.length > 0) {
+			ec.getApplication().storeUndoInfoAndStateForModeStarting();
+			ec.memorizeJustCreatedGeos(new GeoElement[] {geos[0]});
+		}
 	}
 
 	/**

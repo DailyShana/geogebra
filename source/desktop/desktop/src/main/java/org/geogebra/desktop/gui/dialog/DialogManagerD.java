@@ -428,10 +428,15 @@ public class DialogManagerD extends DialogManagerMinimal {
 	@Override
 	public void showAngleInputDialog(
 			String title, String message, String initText, AsyncOperation<GeoNumberValue> callback) {
-		NumberInputHandler handler =
-				new NumberInputHandler(app.getKernel().getAlgebraProcessor(), callback, app);
+		showAngleInputDialog(title, message, initText, false,
+				(value, clockwise, text) -> callback.callback(value));
+	}
+
+	@Override
+	public void showAngleInputDialog(String title, String message, String initText,
+			boolean reverseOrientation, AngleInputCallback callback) {
 		AngleInputDialogD id = new AngleInputDialogD((AppD) app, plainPrompt(message),
-				title, initText, false, handler, true);
+				title, initText, reverseOrientation, callback);
 		id.inputPanel.selectText();
 		id.setVisible(true);
 	}
