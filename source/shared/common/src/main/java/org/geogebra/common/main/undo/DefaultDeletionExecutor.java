@@ -36,7 +36,12 @@ public class DefaultDeletionExecutor implements DeletionExecutor {
 	@Override
 	public boolean storeUndoAction(Kernel kernel) {
 		if (kernel.isUndoActive() && deletions > 0) {
-			kernel.storeUndoInfoAndStateForModeStarting();
+			if (kernel.getApplication().getSelectionManager().hasToolInputs()) {
+				// Deleting an unrelated object must not commit the pending helper points.
+				kernel.storeUndoInfo();
+			} else {
+				kernel.storeUndoInfoAndStateForModeStarting();
+			}
 			return true;
 		}
 		return false;

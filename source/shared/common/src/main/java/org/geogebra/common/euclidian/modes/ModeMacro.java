@@ -192,12 +192,20 @@ public class ModeMacro {
 		String message = prompt.message().isEmpty()
 				? localization.getMenu(angle ? "Angle" : "Numeric") : prompt.message();
 		var dialogs = kernel.getApplication().getDialogManager();
+		// A deleted input can be replaced by a new point with the same name.
+		Macro tool = macro;
+		List<GeoElement> inputs = List.copyOf(selection.getSelectedGeoList());
+		AsyncOperation<GeoNumberValue> onResult = value -> {
+			if (macro == tool && inputs.equals(selection.getSelectedGeoList())) {
+				callback.callback(value);
+			}
+		};
 		if (angle) {
 			dialogs.showAngleInputDialog(macro.getToolOrCommandName(), message,
-					prompt.initial(), callback);
+					prompt.initial(), onResult);
 		} else {
 			dialogs.showNumberInputDialog(macro.getToolOrCommandName(), message,
-					prompt.initial().isEmpty() ? null : prompt.initial(), callback);
+					prompt.initial().isEmpty() ? null : prompt.initial(), onResult);
 		}
 		return true;
 	}

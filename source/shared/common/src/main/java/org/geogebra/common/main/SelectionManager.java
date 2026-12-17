@@ -112,6 +112,7 @@ public class SelectionManager {
 	private ArrayList<String> selectedGeosNames = new ArrayList<>();
 
 	private boolean geoToggled = false;
+	private final ArrayList<GeoElement> toolPoints = new ArrayList<>();
 
 	private ArrayList<GeoElement> tempMoveGeoList;
 	private GeoBoolean tempSelectedBoolean;
@@ -1171,6 +1172,36 @@ public class SelectionManager {
 		return ret;
 	}
 
+	/** Records a new point created by the tool, independent of the undo history. */
+	public void recordToolPoint(GeoElement point) {
+		toolPoints.add(point);
+	}
+
+	/** @return whether a tool is collecting inputs, including separate translation points */
+	public boolean hasToolInputs() {
+		return !selectedGeosEuclidian.isEmpty() || !selectedPoints.isEmpty();
+	}
+
+	/** Cancel the current invocation if an input was removed, even by a cascade. */
+	public void onToolInputRemoved(GeoElement removed) {
+		if (!selectedGeosEuclidian.contains(removed) && !selectedPoints.contains(removed)) {
+			return;
+		}
+		var view = kernel.getApplication().getActiveEuclidianView();
+		// Clear the lists before removing other points: each removal notifies us again.
+		List<GeoElement> points = new ArrayList<>(toolPoints);
+		view.getEuclidianController().clearSelectionAndRectangle();
+		view.updatePreviewableForProcessMode();
+		resetGeoToggled();
+		kernel.storeStateForModeStarting();
+		for (GeoElement point : points) {
+			// Keep points that another construction has started using.
+			if (point != removed && point.isLabelSet() && !point.hasChildren()) {
+				point.remove();
+			}
+		}
+	}
+
 	public ArrayList<GeoCoordSys> getSelectedCS2DList() {
 		return selectedCS2D;
 	}
@@ -1201,6 +1232,7 @@ public class SelectionManager {
 		// unselect
 		selectionList.clear();
 		getSelectedGeoList().clear();
+		toolPoints.clear();
 		if (doUpdateSelection) {
 			clearSelectedGeos();
 		}
@@ -1214,6 +1246,11 @@ public class SelectionManager {
 		clearSelection(getSelectedNumberValueList(), false);
 		clearSelection(getSelectedPointList(), false);
 		clearSelection(getSelectedLineList(), false);
+		clearSelection(getSelectedDirectionList(), false);
+		clearSelection(getSelectedImplicitpolyList(), false);
+		clearSelection(getSelectedImplicitSurfaceList(), false);
+		clearSelection(getSelectedFunctionNVarList(), false);
+		clearSelection(getSelectedPolyLineList(), false);
 		clearSelection(getSelectedSegmentList(), false);
 		clearSelection(getSelectedConicNDList(), false);
 		clearSelection(getSelectedVectorList(), false);

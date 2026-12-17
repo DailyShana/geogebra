@@ -4326,10 +4326,10 @@ public class Kernel implements SpecialPointsListener, ConstructionStepper {
 	private void restoreStateForModeStarting() {
 		app.batchUpdateStart();
 		app.getCompanion().storeViewCreators();
+		getApplication().getActiveEuclidianView().getEuclidianController().clearSelections();
 		if (previewElementsCollector != null) {
 			previewElementsCollector.removeAll();
 		}
-		getApplication().getActiveEuclidianView().getEuclidianController().clearSelections();
 		notifyReset();
 		app.getCompanion().recallViewCreators();
 		app.batchUpdateEnd();

@@ -3012,6 +3012,11 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 		// notify views before we change labelSet
 		notifyRemove();
 
+		// Only actual removals invalidate a tool input. A view notification alone
+		// can also mean that construction steps were reordered.
+		if (isLabelSet()) {
+			app.getSelectionManager().onToolInputRemoved(this);
+		}
 		setLabelSet(false);
 		labelWanted = false;
 		correspondingCasCell = null;

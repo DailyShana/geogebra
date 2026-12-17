@@ -16,6 +16,7 @@
 
 package org.geogebra.desktop.euclidian;
 
+import static org.geogebra.common.euclidian.EuclidianConstants.MACRO_MODE_ID_OFFSET;
 import static org.geogebra.common.euclidian.EuclidianConstants.MODE_ANGLE_FIXED;
 import static org.geogebra.common.euclidian.EuclidianConstants.MODE_CIRCLE_POINT_RADIUS;
 import static org.geogebra.common.euclidian.EuclidianConstants.MODE_DILATE_FROM_POINT;
@@ -32,6 +33,7 @@ import org.geogebra.common.euclidian.EuclidianView;
 import org.geogebra.common.euclidian.event.PointerEventType;
 import org.geogebra.common.jre.headless.AppCommon;
 import org.geogebra.common.jre.headless.DialogManagerNoGui;
+import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.ModeSetter;
 import org.geogebra.common.kernel.geos.GeoAngle;
 import org.geogebra.common.kernel.geos.GeoElement;
@@ -122,6 +124,40 @@ class ToolNumberInputTest extends BaseUnitTest {
 		assertEquals(1, prompts);
 		assertEquals(mode, view.getMode());
 		return steps;
+	}
+
+	@Test
+	void customToolIgnoresOldDialogAfterRestartWithSamePointName() throws Exception {
+		GeoElement point = add("P=(30,30)");
+		GeoElement n = add("n=2");
+		Macro macro = new Macro(getKernel(), "CustomCircle",
+				new GeoElement[] {point, n}, new GeoElement[] {add("c=Circle(P,n)")});
+		getKernel().addMacro(macro);
+		start(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(macro));
+		var callback = number;
+		getApp().getSelectionManager().getSelectedGeoList().get(0).remove();
+		click(210, 140);
+		assertEquals(2, prompts);
+		callback.callback((GeoNumberValue) n);
+		assertEquals(1, view.getEuclidianController().selGeos());
+		number.callback((GeoNumberValue) n);
+		assertEquals(0, view.getEuclidianController().selGeos());
+		assertTrue(getConstruction().getLastGeoElement().isGeoConic());
+	}
+
+	@Test
+	void deletingInputWhileWaitingForNumberDiscardsBothPointsAndCallback() {
+		GeoElement n = add("n=4");
+		int steps = start(MODE_REGULAR_POLYGON);
+		var callback = number;
+		getApp().getSelectionManager().getSelectedGeoList().get(0).remove();
+		assertEquals(steps, getConstruction().steps());
+		assertEquals(0, view.getEuclidianController().selGeos());
+		callback.callback((GeoNumberValue) n);
+		assertEquals(steps, getConstruction().steps());
+		click(180, 160);
+		assertEquals(1, view.getEuclidianController().selGeos());
+		assertEquals(1, prompts);
 	}
 
 	@ParameterizedTest

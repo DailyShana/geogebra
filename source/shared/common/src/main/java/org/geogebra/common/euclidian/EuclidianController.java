@@ -3568,6 +3568,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	 * Clear selection and reset selection rectangle.
 	 */
 	public void clearSelectionAndRectangle() {
+		allowSelectionRectangleForTranslateByVector = true;
 		clearSelections();
 		view.setSelectionRectangle(null);
 	}
@@ -4926,11 +4927,16 @@ public abstract class EuclidianController implements SpecialPointsListener {
 			return null;
 		}
 
+		int previousStep = kernel.getConstruction().getStep();
 		GeoPointND point =
 				getNewPoint(hits, onPathPossible, inRegionPossible, intersectPossible, complexPoint);
 
 		if (point != null) {
 			pointCreated = point;
+			if (isUndoableMode() && !isPointMode(mode)
+					&& point.toGeoElement().getConstructionIndex() > previousStep) {
+				selection.recordToolPoint(point.toGeoElement());
+			}
 
 			handleMovedElement((GeoElement) point, false, PointerEventType.MOUSE);
 
@@ -10687,6 +10693,19 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	@SuppressWarnings("PMD.AvoidDeeplyNestedIfStmts")
 	private void processRightReleased(AbstractEvent event, PointerEventType type) {
 		if (!app.isRightClickEnabled()) {
+			return;
+		}
+
+		// A right drag on the background must not replace pending tool inputs
+		// with the contents of the rectangle. Object drags use temporary move mode.
+		if (event.isRightClick() && view.getSelectionRectangle() != null
+				&& isUndoableMode() && selection.hasToolInputs()) {
+			if (event.isShiftDown()) {
+				processZoomRectangle();
+			} else {
+				view.setSelectionRectangle(null);
+				view.repaintView();
+			}
 			return;
 		}
 

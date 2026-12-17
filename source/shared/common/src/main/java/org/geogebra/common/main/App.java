@@ -1319,7 +1319,12 @@ public abstract class App
 			geos2.addAll(selection.getSelectedGeos());
 			DeletionExecutor recorder =
 					isWhiteboardActive() ? new UndoableDeletionExecutor() : new DefaultDeletionExecutor();
+			boolean hadInputs = selection.hasToolInputs();
 			geos2.stream().filter(filter).forEach(geo -> {
+				// A previous deletion may already have removed another selected input.
+				if (hadInputs && !geo.isLabelSet()) {
+					return;
+				}
 				boolean isChartEmbed = geo.getParentAlgorithm() instanceof AlgoTableToChart;
 				if (isCut && !isChartEmbed && geo.getParentAlgorithm() != null) {
 					for (GeoElement ancestor : geo.getParentAlgorithm().input) {
@@ -1331,8 +1336,11 @@ public abstract class App
 				recorder.delete(geo);
 			});
 
-			getActiveEuclidianView().getEuclidianController().clearJustCreatedGeos();
-			getActiveEuclidianView().getEuclidianController().clearSelectionAndRectangle();
+			var controller = getActiveEuclidianView().getEuclidianController();
+			controller.clearJustCreatedGeos();
+			if (!controller.isUndoableMode() || !selection.hasToolInputs()) {
+				controller.clearSelectionAndRectangle();
+			}
 			if (recorder.storeUndoAction(kernel)) {
 				setUnsaved();
 			}
