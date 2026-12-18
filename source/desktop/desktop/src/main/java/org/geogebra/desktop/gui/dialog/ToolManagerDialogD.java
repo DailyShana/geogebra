@@ -531,12 +531,7 @@ public class ToolManagerDialogD extends Dialog implements ToolManagerDialogListe
 	}
 
 	@Override
-	public void removeMacroFromToolbar(int mode) {
-		app.getGuiManager().removeFromToolbarDefinition(mode);
-	}
-
-	@Override
-	public void refreshCustomToolsInToolBar() {
-		app.getGuiManager().refreshCustomToolsInToolBar();
+	public void remapMacroModes(int[] macroIds) {
+		app.getGuiManager().remapMacroModes(macroIds);
 	}
 }

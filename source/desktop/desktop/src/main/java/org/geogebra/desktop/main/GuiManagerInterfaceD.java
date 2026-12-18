@@ -62,6 +62,11 @@ public interface GuiManagerInterfaceD extends GuiManagerInterface {
 	void removeFromToolbarDefinition(int mode);
 
 	/**
+	 * @param macroIds new index for each previously registered macro
+	 */
+	void remapMacroModes(int[] macroIds);
+
+	/**
 	 * @param file file to load
 	 * @param isMacroFile whether it's a .ggt file
 	 * @return success

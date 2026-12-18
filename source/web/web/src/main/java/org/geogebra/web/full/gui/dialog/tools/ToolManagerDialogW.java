@@ -341,12 +341,11 @@ public final class ToolManagerDialogW extends ComponentDialog
 	}
 
 	@Override
-	public void removeMacroFromToolbar(int mode) {
-		appw.getGuiManager().removeFromToolbarDefinition(mode);
+	public void remapMacroModes(int[] macroIds) {
+		((GuiManagerW) appw.getGuiManager()).remapMacroModes(macroIds);
 	}
 
-	@Override
-	public void refreshCustomToolsInToolBar() {
+	private void refreshCustomToolsInToolBar() {
 		appw.getGuiManager().refreshCustomToolsInToolBar();
 		appw.getGuiManager().updateToolbar();
 	}

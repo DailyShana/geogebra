@@ -19,6 +19,7 @@ package org.geogebra.web.full.gui;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.Vector;
+import java.util.function.UnaryOperator;
 
 import org.geogebra.common.awt.AwtFactory;
 import org.geogebra.common.awt.GDimension;
@@ -672,17 +673,23 @@ public class GuiManagerW extends GuiManager implements GuiManagerInterfaceW, Set
 
 	@Override
 	public void removeFromToolbarDefinition(final int mode) {
-		if (strCustomToolbarDefinition != null) {
-			strCustomToolbarDefinition =
-					strCustomToolbarDefinition.replaceAll(Integer.toString(mode), "");
+		updateToolbarDefinitions(definition -> ToolBar.removeMode(definition, mode));
+	}
 
-			if (mode >= EuclidianConstants.MACRO_MODE_ID_OFFSET) {
-				// if a macro mode is removed all higher macros get a new id
-				// (i.e. id-1)
-				final int lastID = kernel.getMacroNumber() + EuclidianConstants.MACRO_MODE_ID_OFFSET - 1;
-				for (int id = mode + 1; id <= lastID; id++) {
-					strCustomToolbarDefinition =
-							strCustomToolbarDefinition.replaceAll(Integer.toString(id), Integer.toString(id - 1));
+	/**
+	 * @param macroIds new index for each previously registered macro
+	 */
+	public void remapMacroModes(int[] macroIds) {
+		updateToolbarDefinitions(definition -> ToolBar.remapMacroModes(definition, macroIds));
+	}
+
+	private void updateToolbarDefinitions(UnaryOperator<String> update) {
+		strCustomToolbarDefinition = update.apply(strCustomToolbarDefinition);
+		generalToolbarDefinition = update.apply(generalToolbarDefinition);
+		if (layout != null) {
+			for (DockPanelW panel : layout.getDockManager().getPanels()) {
+				if (panel.hasToolbar()) {
+					panel.setToolbarString(update.apply(panel.getToolbarString()));
 				}
 			}
 		}
@@ -690,6 +697,9 @@ public class GuiManagerW extends GuiManager implements GuiManagerInterfaceW, Set
 
 	@Override
 	public void addToToolbarDefinition(final int mode) {
+		if (mode >= EuclidianConstants.MACRO_MODE_ID_OFFSET) {
+			removeFromToolbarDefinition(mode);
+		}
 		if (this.getActiveEuclidianView().getDimension() > 2) {
 			DockPanelW panel = this.getLayout()
 					.getDockManager()

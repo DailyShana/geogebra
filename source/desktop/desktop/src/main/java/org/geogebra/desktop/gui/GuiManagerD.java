@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.StringTokenizer;
+import java.util.function.UnaryOperator;
 
 import javax.imageio.ImageIO;
 import javax.swing.AbstractAction;
@@ -2337,14 +2338,31 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 
 	@Override
 	public void removeFromToolbarDefinition(int mode) {
-		if (strCustomToolbarDefinition != null) {
-			strCustomToolbarDefinition =
-					strCustomToolbarDefinition.replaceAll(Integer.toString(mode), "");
+		updateToolbarDefinitions(definition -> ToolBar.removeMode(definition, mode));
+	}
+
+	@Override
+	public void remapMacroModes(int[] macroIds) {
+		updateToolbarDefinitions(definition -> ToolBar.remapMacroModes(definition, macroIds));
+	}
+
+	private void updateToolbarDefinitions(UnaryOperator<String> update) {
+		strCustomToolbarDefinition = update.apply(strCustomToolbarDefinition);
+		if (layout != null) {
+			for (DockPanelD panel : layout.getDockManager().getPanels()) {
+				if (panel.hasToolbar()) {
+					panel.setToolbarString(update.apply(panel.getToolbarString()));
+				}
+			}
 		}
 	}
 
 	@Override
 	public void addToToolbarDefinition(int mode) {
+		if (mode >= EuclidianConstants.MACRO_MODE_ID_OFFSET) {
+			// Clear any reference left by an older version before reusing a mode.
+			removeFromToolbarDefinition(mode);
+		}
 		if (this.getActiveEuclidianView().getDimension() > 2) {
 			DockPanelD panel = this.getLayout()
 					.getDockManager()

@@ -21,7 +21,6 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 
-import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroManager;
@@ -46,15 +45,10 @@ public class ToolManagerDialogModel {
 	public interface ToolManagerDialogListener {
 
 		/**
-		 * Remove macro from toolbar
-		 * @param mode macro's mode
+		 * Update the toolbar after the macro list has changed.
+		 * @param macroIds new index for each old macro index, or -1 for deleted tools
 		 */
-		void removeMacroFromToolbar(int mode);
-
-		/**
-		 * Refresh custom tools in toolbar.
-		 */
-		void refreshCustomToolsInToolBar();
+		void remapMacroModes(int[] macroIds);
 	}
 
 	/**
@@ -80,12 +74,14 @@ public class ToolManagerDialogModel {
 		// update order of macros:
 		// remove all macros from kernel and add them again in new order
 		Kernel kernel = app.getKernel();
+		List<Macro> oldOrder = snapshotMacros(kernel);
 
 		kernel.removeAllMacros();
 
 		for (Object obj : macros) {
 			kernel.addMacro((Macro) obj);
 		}
+		remapMacroModes(kernel, oldOrder);
 	}
 
 	/**
@@ -96,29 +92,21 @@ public class ToolManagerDialogModel {
 	 * @return whether some tools were deleted
 	 */
 	public boolean deleteTools(List<Macro> sel) {
+		deletedMacros.clear();
 		if (sel == null || sel.size() == 0) {
 			return false;
 		}
 
-		boolean didDeletion = false;
-		boolean changeToolBar = false;
 		boolean foundUsedMacro = false;
 		StringBuilder macroNames = new StringBuilder();
 		Kernel kernel = app.getKernel();
+		List<Macro> oldOrder = snapshotMacros(kernel);
 		app.getSelectionManager().setSelectedGeos(new ArrayList<>());
-		deletedMacros.clear();
 		for (int i = 0; i < sel.size(); i++) {
 			Macro macro = sel.get(i);
 			if (!macro.isUsed()) {
-				// delete macro
-				changeToolBar = changeToolBar || macro.isShowInToolBar();
-				listener.removeMacroFromToolbar(
-						kernel.getMacroID(macro) + EuclidianConstants.MACRO_MODE_ID_OFFSET);
-
 				app.removeMacro(macro);
-				listener.refreshCustomToolsInToolBar();
 				deletedMacros.add(macro);
-				didDeletion = true;
 			} else {
 				// don't delete, remember name
 				ArrayList<GeoElement> geos = macro.getDependentGeos();
@@ -134,7 +122,8 @@ public class ToolManagerDialogModel {
 			}
 		}
 
-		if (didDeletion) {
+		if (!deletedMacros.isEmpty()) {
+			remapMacroModes(kernel, oldOrder);
 			// we reinit the undo info to make sure an undo does not use
 			// any deleted tool
 			kernel.initUndoInfo();
@@ -144,7 +133,19 @@ public class ToolManagerDialogModel {
 			app.showError(Errors.ToolDeleteUsed, macroNames.toString());
 		}
 
-		return changeToolBar;
+		return !deletedMacros.isEmpty();
+	}
+
+	private static List<Macro> snapshotMacros(Kernel kernel) {
+		return kernel.hasMacros() ? new ArrayList<>(kernel.getAllMacros()) : List.of();
+	}
+
+	private void remapMacroModes(Kernel kernel, List<Macro> oldOrder) {
+		int[] macroIds = new int[oldOrder.size()];
+		for (int i = 0; i < macroIds.length; i++) {
+			macroIds[i] = kernel.getMacroID(oldOrder.get(i));
+		}
+		listener.remapMacroModes(macroIds);
 	}
 
 	/**

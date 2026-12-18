@@ -17,6 +17,7 @@
 package org.geogebra.common.gui.toolbar;
 
 import java.util.Vector;
+import java.util.function.IntUnaryOperator;
 
 import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.kernel.Kernel;
@@ -739,6 +740,65 @@ public class ToolBar {
 			}
 			currentNumber.setLength(0);
 		}
+	}
+
+	/**
+	 * @param definition toolbar definition
+	 * @param macroIds new macro index for each old index, or -1 for a removed macro
+	 * @return toolbar with surviving tools in their original groups
+	 */
+	public static String remapMacroModes(String definition, int[] macroIds) {
+		int offset = EuclidianConstants.MACRO_MODE_ID_OFFSET;
+		return mapModes(definition, mode -> {
+			int id = mode - offset;
+			if (id < 0) {
+				return mode;
+			}
+			return id < macroIds.length && macroIds[id] >= 0 ? offset + macroIds[id] : -1;
+		});
+	}
+
+	/**
+	 * @param definition toolbar definition
+	 * @param mode mode to remove
+	 * @return toolbar without that mode
+	 */
+	public static String removeMode(String definition, int mode) {
+		return mapModes(definition, candidate -> candidate == mode ? -1 : candidate);
+	}
+
+	private static String mapModes(String definition, IntUnaryOperator mapping) {
+		if (definition == null) {
+			return null;
+		}
+		StringBuilder result = new StringBuilder(definition.length());
+		int i = 0;
+		while (i < definition.length()) {
+			int start = i;
+			while (i < definition.length() && isModeDigit(definition.charAt(i))) {
+				i++;
+			}
+			if (i == start) {
+				result.append(definition.charAt(i++));
+			} else {
+				try {
+					int mode = Integer.parseInt(definition.substring(start, i));
+					int updated = mapping.applyAsInt(mode);
+					if (updated == mode) {
+						result.append(definition, start, i);
+					} else if (updated >= 0) {
+						result.append(updated);
+					}
+				} catch (NumberFormatException e) {
+					result.append(definition, start, i);
+				}
+			}
+		}
+		return result.toString();
+	}
+
+	private static boolean isModeDigit(char character) {
+		return character >= '0' && character <= '9';
 	}
 
 	/**
