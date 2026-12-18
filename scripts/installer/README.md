@@ -13,10 +13,12 @@ on upgrade, including the old `GeoGebra 5.4 mod` directory or a custom path.
 A fresh installation uses the new default. Windows registration, file
 associations and taskbar grouping use the `GeoGebra5mod` identifier.
 
-The `.ggb` file association feature also registers a native preview handler.
-When GeoGebra 5 mod is the associated app for `.ggb`, turn on **Preview pane**
-in File Explorer or the Windows Open dialog and select a construction. The
-handler displays the PNG embedded in the file without opening the construction.
+The `.ggb` and `.ggt` file associations also register native preview handlers.
+When GeoGebra 5 mod is the associated app for the file type, turn on
+**Preview pane** in File Explorer or the Windows Open dialog. A construction
+shows its embedded image. A `.ggt` shows its custom icon when it contains
+exactly one independent tool. Multiple input signatures still count as one
+tool. The pane stays blank for multiple tools or an unavailable custom icon.
 The portable ZIP includes the DLL for installer packaging and leaves the
 Windows registry untouched.
 

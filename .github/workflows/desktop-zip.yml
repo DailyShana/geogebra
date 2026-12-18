@@ -167,29 +167,32 @@ jobs:
               throw "Missing file association for $extension"
             }
           }
-          $preview = '{45E51DB1-8C9C-41DC-BA6F-386035C53A41}'
+          $previews = @{
+            '.ggb' = '{45E51DB1-8C9C-41DC-BA6F-386035C53A41}'
+            '.ggt' = '{B59113D4-91E4-465C-8FA1-036A7DFB2FDF}'
+          }
           $previewType = '{8895B1C6-B41F-4C1C-A562-0D564250836F}'
           $machine64 = [Microsoft.Win32.RegistryKey]::OpenBaseKey(
             [Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
-          $previewClass = "Software\Classes\CLSID\$preview"
-          $previewMapping = "Software\Classes\GeoGebra5mod.ggb\ShellEx\$previewType"
           $handlerList = 'Software\Microsoft\Windows\CurrentVersion\PreviewHandlers'
-          $server = $machine64.OpenSubKey("$previewClass\InprocServer32")
-          $mapping = $machine64.OpenSubKey($previewMapping)
           $handlers = $machine64.OpenSubKey($handlerList)
-          if ($null -eq $server -or $server.GetValue('ThreadingModel') -ne 'Apartment' -or
-              $server.GetValue('') -ne (Join-Path $folder 'GeoGebraPreview.dll') -or
-              -not (Test-Path "$folder/GeoGebraPreview.dll") -or
-              $null -eq $mapping -or $mapping.GetValue('') -ne $preview -or
-              $null -eq $handlers -or $null -eq $handlers.GetValue($preview)) {
-            throw 'The .ggb preview handler registration is incomplete'
+          if ($null -eq $handlers -or -not (Test-Path "$folder/GeoGebraPreview.dll")) {
+            throw 'The GeoGebra preview handler is missing'
           }
-          $server.Dispose()
-          $mapping.Dispose()
+          foreach ($entry in $previews.GetEnumerator()) {
+            $class = "Software\Classes\CLSID\$($entry.Value)"
+            $server = $machine64.OpenSubKey("$class\InprocServer32")
+            $mapping = $machine64.OpenSubKey("Software\Classes\GeoGebra5mod$($entry.Key)\ShellEx\$previewType")
+            if ($null -eq $server -or $server.GetValue('ThreadingModel') -ne 'Apartment' -or
+                $server.GetValue('') -ne (Join-Path $folder 'GeoGebraPreview.dll') -or
+                $null -eq $mapping -or $mapping.GetValue('') -ne $entry.Value -or
+                $null -eq $handlers.GetValue($entry.Value)) {
+              throw "The $($entry.Key) preview handler registration is incomplete"
+            }
+            $server.Dispose()
+            $mapping.Dispose()
+          }
           $handlers.Dispose()
-          if ($null -ne $machine64.OpenSubKey("Software\Classes\GeoGebra5mod.ggt\ShellEx\$previewType")) {
-            throw 'The .ggb preview handler was registered for .ggt'
-          }
           $prefs = "$env:APPDATA/GeoGebra 5.4/prefs"
           New-Item -ItemType Directory -Path $prefs -Force | Out-Null
           Set-Content "$prefs/prefs.xml" '<geogebra/>' -Encoding ascii -NoNewline
@@ -216,13 +219,16 @@ jobs:
             throw "Uninstall failed (exit $($uninstall.ExitCode))"
           }
           if (-not (Test-Path $unrelated)) { throw 'Uninstall removed a file outside the package' }
+          if (Test-Path "$folder/GeoGebraPreview.dll") { throw 'Uninstall left the preview DLL installed' }
           $handlers = $machine64.OpenSubKey($handlerList)
-          if (($null -ne $handlers -and $null -ne $handlers.GetValue($preview)) -or
-              $null -ne $machine64.OpenSubKey($previewClass) -or
-              $null -ne $machine64.OpenSubKey($previewMapping) -or
-              (Test-Path "$folder/GeoGebraPreview.dll")) {
-            throw 'Uninstall left the .ggb preview handler installed'
+          foreach ($entry in $previews.GetEnumerator()) {
+            if (($null -ne $handlers -and $null -ne $handlers.GetValue($entry.Value)) -or
+                $null -ne $machine64.OpenSubKey("Software\Classes\CLSID\$($entry.Value)") -or
+                $null -ne $machine64.OpenSubKey("Software\Classes\GeoGebra5mod$($entry.Key)\ShellEx\$previewType")) {
+              throw "Uninstall left the $($entry.Key) preview handler installed"
+            }
           }
+          if ($null -ne $handlers) { $handlers.Dispose() }
           foreach ($view in $views) {
             $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, $view)
             $key = $machine.OpenSubKey('Software\RegisteredApplications')
@@ -260,9 +266,15 @@ jobs:
           shopt -s nullglob
           assets=(*-portable.zip *.exe *.msi *-portable.zip.sha256 *.exe.sha256 *.msi.sha256)
           notes=$(cat <<'NOTES'
+          ## 本次更新
+
+          - Windows 的「文件 → 打开」采用系统文件选择器，支持地址栏、搜索和多选，并保留文件类型筛选、插入文件与应用模板。
+          - Windows 右侧预览窗格可显示 `.ggb` 的内嵌图像和单工具 `.ggt` 的自定义图标。多工具文件或无可用图标时留空。
+          - 修复删除或重排自定义工具后工具栏分组错位，以及重建工具后出现重复入口的问题。
+
           ## Windows 手动升级与自定义工具兼容性
 
-          如果更新器提示需要手动安装，请关闭 GeoGebra，下载并运行 `GeoGebra-Classic-5-Windows-x86_64-Setup.exe`。使用 MSI 的用户请先卸载旧版 MSI。首次启用 Windows 原生 `.ggb` 预览需要安装新版。
+          如果更新器提示需要手动安装，请关闭 GeoGebra，下载并运行 `GeoGebra-Classic-5-Windows-x86_64-Setup.exe`。使用 MSI 的用户请先卸载旧版 MSI。首次启用 Windows 原生 `.ggb` 和单工具 `.ggt` 预览需要安装新版。
 
           **请勿在旧版 mod 或官方版 GeoGebra 5.4 中保存设置。** Windows 安装版共用 `%APPDATA%\GeoGebra 5.4\prefs\macros.ggt`。旧版写回该文件时，可能丢失新版工具的额外签名、输入类型限制和提示文字。
 
@@ -270,7 +282,7 @@ jobs:
 
           ## Windows manual upgrade and custom tool compatibility
 
-          If the updater requests a manual upgrade, close GeoGebra and run Setup. Uninstall an older MSI first. Install the new version to enable the Windows preview pane for `.ggb` files.
+          If the updater requests a manual upgrade, close GeoGebra and run Setup. Uninstall an older MSI first. Install the new version to enable the Windows preview pane for `.ggb` and single-tool `.ggt` files.
 
           **Saving settings in an older mod or official GeoGebra 5.4 can overwrite the shared `macros.ggt`** and discard extra signatures, input restrictions and prompts. Before switching, save settings in the new version and copy that file outside the preferences folder. Avoid overwriting newer `.ggt` and `.ggb` files in older versions.
           NOTES

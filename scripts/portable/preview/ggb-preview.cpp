@@ -3,11 +3,15 @@
 #include <commctrl.h>
 #include <propsys.h>
 #include <shobjidl.h>
+#include <shlwapi.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#include <xmllite.h>
 
 #include <atomic>
 #include <cstdlib>
+#include <cwchar>
+#include <memory>
 #include <new>
 
 #include "miniz.h"
@@ -17,11 +21,17 @@ namespace {
 using Microsoft::WRL::ComPtr;
 
 // Keep the CLSID in sync with both Windows installers.
-constexpr CLSID previewClass = {
+constexpr CLSID constructionPreviewClass = {
     0x45e51db1, 0x8c9c, 0x41dc, {0xba, 0x6f, 0x38, 0x60, 0x35, 0xc5, 0x3a, 0x41}
 };
+constexpr CLSID toolPreviewClass = {
+    0xb59113d4, 0x91e4, 0x465c, {0x8f, 0xa1, 0x03, 0x6a, 0x7d, 0xfb, 0x2f, 0xdf}
+};
+enum class PreviewType { construction, tool };
+
 constexpr size_t maxArchiveAllocation = 16 * 1024 * 1024;
 constexpr size_t maxImageBytes = 8 * 1024 * 1024;
+constexpr size_t maxToolXmlBytes = 16 * 1024 * 1024;
 constexpr UINT maxImageSide = 2048;
 std::atomic<long> serverReferences{0};
 
@@ -53,7 +63,7 @@ size_t readZip(void* source, mz_uint64 offset, void* buffer, size_t size) {
     return read;
 }
 
-HBITMAP decodePng(void* png, DWORD size) {
+HBITMAP decodeImage(void* bytes, DWORD size, PreviewType type) {
     ComPtr<IWICImagingFactory> factory;
     ComPtr<IWICStream> input;
     ComPtr<IWICBitmapDecoder> decoder;
@@ -63,9 +73,15 @@ HBITMAP decodePng(void* png, DWORD size) {
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                 IID_PPV_ARGS(&factory)))
             || FAILED(factory->CreateStream(&input))
-            || FAILED(input->InitializeFromMemory(static_cast<BYTE*>(png), size))
-            || FAILED(factory->CreateDecoder(GUID_ContainerFormatPng, nullptr, &decoder))
-            || FAILED(decoder->Initialize(input.Get(), WICDecodeMetadataCacheOnDemand))
+            || FAILED(input->InitializeFromMemory(static_cast<BYTE*>(bytes), size))) {
+        return nullptr;
+    }
+    HRESULT decoded = type == PreviewType::construction
+            ? factory->CreateDecoder(GUID_ContainerFormatPng, nullptr, &decoder)
+            : factory->CreateDecoderFromStream(input.Get(), &GUID_VendorMicrosoft,
+                    WICDecodeMetadataCacheOnDemand, &decoder);
+    if (FAILED(decoded) || (type == PreviewType::construction
+            && FAILED(decoder->Initialize(input.Get(), WICDecodeMetadataCacheOnDemand)))
             || FAILED(decoder->GetFrame(0, &frame))
             || FAILED(frame->GetSize(&width, &height))
             || width == 0 || height == 0 || width > maxImageSide || height > maxImageSide) {
@@ -96,7 +112,75 @@ HBITMAP decodePng(void* png, DWORD size) {
     return bitmap;
 }
 
-HBITMAP readPreview(IStream* stream) {
+using ZipBuffer = std::unique_ptr<void, decltype(&mz_free)>;
+
+ZipBuffer readEntry(mz_zip_archive& zip, const char* name, size_t limit, size_t& size) {
+    int index = mz_zip_reader_locate_file(&zip, name, nullptr, MZ_ZIP_FLAG_CASE_SENSITIVE);
+    mz_zip_archive_file_stat entry{};
+    if (index < 0 || !mz_zip_reader_file_stat(&zip, index, &entry)
+            || entry.m_uncomp_size == 0 || entry.m_uncomp_size > limit || entry.m_comp_size > limit) {
+        return {nullptr, mz_free};
+    }
+    return {mz_zip_reader_extract_to_heap(&zip, index, &size, 0), mz_free};
+}
+
+bool findSingleToolIcon(mz_zip_archive& zip, char (&name)[MZ_ZIP_MAX_ARCHIVE_FILENAME_SIZE]) {
+    size_t size = 0;
+    auto xml = readEntry(zip, "geogebra_macro.xml", maxToolXmlBytes, size);
+    if (!xml) {
+        return false;
+    }
+    ComPtr<IStream> input;
+    input.Attach(SHCreateMemStream(static_cast<const BYTE*>(xml.get()), static_cast<UINT>(size)));
+    ComPtr<IXmlReader> reader;
+    if (!input || FAILED(CreateXmlReader(IID_PPV_ARGS(&reader), nullptr))
+            || FAILED(reader->SetProperty(XmlReaderProperty_DtdProcessing, DtdProcessing_Prohibit))
+            || FAILED(reader->SetInput(input.Get()))) {
+        return false;
+    }
+
+    bool foundTool = false;
+    XmlNodeType node;
+    HRESULT result;
+    while ((result = reader->Read(&node)) == S_OK) {
+        if (node == XmlNodeType_DocumentType) {
+            return false;
+        }
+        if (node != XmlNodeType_Element) {
+            continue;
+        }
+        UINT depth = 0;
+        const wchar_t* tag = nullptr;
+        if (FAILED(reader->GetDepth(&depth)) || FAILED(reader->GetQualifiedName(&tag, nullptr))) {
+            return false;
+        }
+        if (depth == 0 && std::wcscmp(tag, L"geogebra") != 0) {
+            return false;
+        }
+        // Each top-level macro is a separate tool. Signatures and their snapshots
+        // live inside a macro and do not affect the number of exported tools.
+        if (depth != 1 || std::wcscmp(tag, L"macro") != 0) {
+            continue;
+        }
+        if (foundTool) {
+            return false;
+        }
+        foundTool = true;
+        if (reader->MoveToAttributeByName(L"iconFile", nullptr) != S_OK) {
+            return false;
+        }
+        const wchar_t* icon = nullptr;
+        if (FAILED(reader->GetValue(&icon, nullptr))
+                || WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, icon, -1, name, sizeof(name),
+                        nullptr, nullptr) <= 1
+                || FAILED(reader->MoveToElement())) {
+            return false;
+        }
+    }
+    return result == S_FALSE && foundTool;
+}
+
+HBITMAP readPreview(IStream* stream, PreviewType type) {
     STATSTG info{};
     if (FAILED(stream->Stat(&info, STATFLAG_NONAME)) || info.cbSize.QuadPart > MAXLONGLONG) {
         return nullptr;
@@ -112,17 +196,12 @@ HBITMAP readPreview(IStream* stream) {
     }
 
     HBITMAP bitmap = nullptr;
-    int index = mz_zip_reader_locate_file(&zip, "geogebra_thumbnail.png", nullptr,
-            MZ_ZIP_FLAG_CASE_SENSITIVE);
-    mz_zip_archive_file_stat entry{};
-    if (index >= 0 && mz_zip_reader_file_stat(&zip, index, &entry)
-            && entry.m_uncomp_size > 0 && entry.m_uncomp_size <= maxImageBytes
-            && entry.m_comp_size <= maxImageBytes) {
+    char name[MZ_ZIP_MAX_ARCHIVE_FILENAME_SIZE] = "geogebra_thumbnail.png";
+    if (type == PreviewType::construction || findSingleToolIcon(zip, name)) {
         size_t size = 0;
-        void* png = mz_zip_reader_extract_to_heap(&zip, index, &size, 0);
-        if (png) {
-            bitmap = decodePng(png, static_cast<DWORD>(size));
-            mz_free(png);
+        auto image = readEntry(zip, name, maxImageBytes, size);
+        if (image) {
+            bitmap = decodeImage(image.get(), static_cast<DWORD>(size), type);
         }
     }
     mz_zip_reader_end(&zip);
@@ -132,7 +211,7 @@ HBITMAP readPreview(IStream* stream) {
 class Preview final : public IPreviewHandler, public IInitializeWithStream, public IOleWindow,
         public IObjectWithSite {
 public:
-    Preview() { ++serverReferences; }
+    explicit Preview(PreviewType type) : type(type) { ++serverReferences; }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** object) override {
         if (!object) {
@@ -201,7 +280,7 @@ public:
         if (!stream || !parent || window) {
             return E_UNEXPECTED;
         }
-        bitmap = readPreview(stream.Get());
+        bitmap = readPreview(stream.Get(), type);
         window = CreateWindowExW(0, L"STATIC", nullptr, WS_CHILD | WS_CLIPSIBLINGS,
                 area.left, area.top, area.right - area.left, area.bottom - area.top,
                 parent, nullptr, nullptr, nullptr);
@@ -271,6 +350,7 @@ public:
     }
 
 private:
+    const PreviewType type;
     std::atomic<ULONG> references{1};
     ComPtr<IStream> stream;
     ComPtr<IUnknown> site;
@@ -287,6 +367,9 @@ private:
     void paint(HDC screen, RECT bounds) const {
         FillRect(screen, &bounds, GetSysColorBrush(COLOR_WINDOW));
         if (!bitmap) {
+            if (type == PreviewType::tool) {
+                return;
+            }
             SetBkMode(screen, TRANSPARENT);
             SetTextColor(screen, GetSysColor(COLOR_WINDOWTEXT));
             const wchar_t* message = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE
@@ -309,6 +392,10 @@ private:
         if (fittedHeight > height) {
             fittedWidth = MulDiv(height, image.bmWidth, image.bmHeight);
             fittedHeight = height;
+        }
+        if (type == PreviewType::tool && fittedWidth > image.bmWidth) {
+            fittedWidth = image.bmWidth;
+            fittedHeight = image.bmHeight;
         }
         HDC source = CreateCompatibleDC(screen);
         if (source) {
@@ -346,7 +433,7 @@ private:
 
 class Factory final : public IClassFactory {
 public:
-    Factory() { ++serverReferences; }
+    explicit Factory(PreviewType type) : type(type) { ++serverReferences; }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** object) override {
         if (!object) {
@@ -379,7 +466,7 @@ public:
         if (outer) {
             return CLASS_E_NOAGGREGATION;
         }
-        auto* preview = new (std::nothrow) Preview();
+        auto* preview = new (std::nothrow) Preview(type);
         if (!preview) {
             return E_OUTOFMEMORY;
         }
@@ -398,6 +485,7 @@ public:
     }
 
 private:
+    const PreviewType type;
     std::atomic<ULONG> references{1};
 
     ~Factory() { --serverReferences; }
@@ -410,10 +498,11 @@ STDAPI DllGetClassObject(REFCLSID clsid, REFIID id, void** object) {
         return E_POINTER;
     }
     *object = nullptr;
-    if (clsid != previewClass) {
+    if (clsid != constructionPreviewClass && clsid != toolPreviewClass) {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
-    auto* factory = new (std::nothrow) Factory();
+    auto* factory = new (std::nothrow) Factory(
+            clsid == toolPreviewClass ? PreviewType::tool : PreviewType::construction);
     if (!factory) {
         return E_OUTOFMEMORY;
     }

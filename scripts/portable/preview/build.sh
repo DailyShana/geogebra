@@ -28,5 +28,6 @@ for name in miniz miniz_tinfl miniz_zip; do
 done
 "$cxx" -std=c++17 -Wall -Wextra -Werror -Os -static -shared -Wl,--no-insert-timestamp \
     -DUNICODE -D_UNICODE -I "$src" "${features[@]}" "$scripts/ggb-preview.cpp" "$scripts/exports.def" "${objects[@]}" \
-    -lole32 -luuid -lwindowscodecs -lcomctl32 -lmsimg32 -lgdi32 -luser32 -o "$work/GeoGebraPreview.dll"
+    -lole32 -luuid -lwindowscodecs -lxmllite -lshlwapi -lcomctl32 -lmsimg32 -lgdi32 -luser32 \
+    -o "$work/GeoGebraPreview.dll"
 cp -- "$src/LICENSE" "$work/miniz-LICENSE.txt"

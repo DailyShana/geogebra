@@ -16,10 +16,10 @@ Unicode true
 !define LEGACY_PROGID_GGT "DailyShana.GeoGebraClassic5.Mod.ggt"
 !define CAPABILITIES "Software\DailyShana\${APP_ID}\Capabilities"
 !define PREVIEW_CLSID "{45E51DB1-8C9C-41DC-BA6F-386035C53A41}"
+!define TOOL_PREVIEW_CLSID "{B59113D4-91E4-465C-8FA1-036A7DFB2FDF}"
 !define PREVIEW_IID "{8895B1C6-B41F-4C1C-A562-0D564250836F}"
 !define PREVIEW_HOST "{6D2B5079-2F0B-48DD-AB7F-97CEC514D30B}"
 !define PREVIEW_LIST "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers"
-!define PREVIEW_CLASS "Software\Classes\CLSID\${PREVIEW_CLSID}"
 !define OPTIONS "$INSTDIR\uninstaller.ini"
 !define SETTINGS "Software\DailyShana\GeoGebraClassic5"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\DailyShanaGeoGebraClassic5"
@@ -141,22 +141,22 @@ LangString ShortcutDescription ${LANG_TRADCHINESE} "選擇哪些使用者可以�
     DeleteRegKey HKLM "Software\Classes\${PROGID}"
 !macroend
 
-!macro RegisterConstructionPreview
-    WriteRegStr HKLM "${PREVIEW_CLASS}" "" "GeoGebra 5 mod Preview"
-    WriteRegStr HKLM "${PREVIEW_CLASS}" "AppID" "${PREVIEW_HOST}"
-    WriteRegStr HKLM "${PREVIEW_CLASS}\InprocServer32" "" "$INSTDIR\GeoGebraPreview.dll"
-    WriteRegStr HKLM "${PREVIEW_CLASS}\InprocServer32" "ThreadingModel" "Apartment"
-    WriteRegStr HKLM "${PREVIEW_LIST}" "${PREVIEW_CLSID}" "GeoGebra 5 mod Preview"
-    WriteRegStr HKLM "Software\Classes\${PROGID_GGB}\ShellEx\${PREVIEW_IID}" "" "${PREVIEW_CLSID}"
-    ReadRegStr $0 HKLM "Software\Classes\${LEGACY_PROGID_GGB}" ""
+!macro RegisterPreview CLSID PROGID LEGACY_PROGID LABEL
+    WriteRegStr HKLM "Software\Classes\CLSID\${CLSID}" "" "${LABEL}"
+    WriteRegStr HKLM "Software\Classes\CLSID\${CLSID}" "AppID" "${PREVIEW_HOST}"
+    WriteRegStr HKLM "Software\Classes\CLSID\${CLSID}\InprocServer32" "" "$INSTDIR\GeoGebraPreview.dll"
+    WriteRegStr HKLM "Software\Classes\CLSID\${CLSID}\InprocServer32" "ThreadingModel" "Apartment"
+    WriteRegStr HKLM "${PREVIEW_LIST}" "${CLSID}" "${LABEL}"
+    WriteRegStr HKLM "Software\Classes\${PROGID}\ShellEx\${PREVIEW_IID}" "" "${CLSID}"
+    ReadRegStr $0 HKLM "Software\Classes\${LEGACY_PROGID}" ""
     ${If} $0 != ""
-        WriteRegStr HKLM "Software\Classes\${LEGACY_PROGID_GGB}\ShellEx\${PREVIEW_IID}" "" "${PREVIEW_CLSID}"
+        WriteRegStr HKLM "Software\Classes\${LEGACY_PROGID}\ShellEx\${PREVIEW_IID}" "" "${CLSID}"
     ${EndIf}
 !macroend
 
-!macro RemoveConstructionPreview
-    DeleteRegValue HKLM "${PREVIEW_LIST}" "${PREVIEW_CLSID}"
-    DeleteRegKey HKLM "${PREVIEW_CLASS}"
+!macro RemovePreview CLSID
+    DeleteRegValue HKLM "${PREVIEW_LIST}" "${CLSID}"
+    DeleteRegKey HKLM "Software\Classes\CLSID\${CLSID}"
 !macroend
 
 !macro ClearAppRegistration
@@ -260,15 +260,18 @@ SectionEnd
 Section -RegisterCapabilities
     SetRegView 64
     ${If} ${SectionIsSelected} ${ConstructionAssocSection}
-        !insertmacro RegisterConstructionPreview
+        !insertmacro RegisterPreview "${PREVIEW_CLSID}" "${PROGID_GGB}" "${LEGACY_PROGID_GGB}" "GeoGebra 5 mod Preview"
     ${Else}
         !insertmacro RemoveAssociation ".ggb" "${PROGID_GGB}"
         !insertmacro RemoveAssociation ".ggb" "${LEGACY_PROGID_GGB}"
-        !insertmacro RemoveConstructionPreview
+        !insertmacro RemovePreview "${PREVIEW_CLSID}"
     ${EndIf}
-    ${IfNot} ${SectionIsSelected} ${ToolsAssocSection}
+    ${If} ${SectionIsSelected} ${ToolsAssocSection}
+        !insertmacro RegisterPreview "${TOOL_PREVIEW_CLSID}" "${PROGID_GGT}" "${LEGACY_PROGID_GGT}" "GeoGebra 5 mod Tool Preview"
+    ${Else}
         !insertmacro RemoveAssociation ".ggt" "${PROGID_GGT}"
         !insertmacro RemoveAssociation ".ggt" "${LEGACY_PROGID_GGT}"
+        !insertmacro RemovePreview "${TOOL_PREVIEW_CLSID}"
     ${EndIf}
     ${If} ${SectionIsSelected} ${ConstructionAssocSection}
     ${OrIf} ${SectionIsSelected} ${ToolsAssocSection}
@@ -339,7 +342,8 @@ Section "Uninstall"
         Delete "$DESKTOP\${DESKTOP_LINK}.lnk"
     ${EndIf}
     SetRegView 64
-    !insertmacro RemoveConstructionPreview
+    !insertmacro RemovePreview "${PREVIEW_CLSID}"
+    !insertmacro RemovePreview "${TOOL_PREVIEW_CLSID}"
     DeleteRegValue HKLM "Software\RegisteredApplications" "${APP_ID}"
     DeleteRegKey HKLM "${CAPABILITIES}"
     ReadINIStr $0 "${OPTIONS}" "Associations" "GGB"
