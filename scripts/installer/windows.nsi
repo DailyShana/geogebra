@@ -15,6 +15,11 @@ Unicode true
 !define LEGACY_PROGID_GGB "DailyShana.GeoGebraClassic5.Mod.ggb"
 !define LEGACY_PROGID_GGT "DailyShana.GeoGebraClassic5.Mod.ggt"
 !define CAPABILITIES "Software\DailyShana\${APP_ID}\Capabilities"
+!define PREVIEW_CLSID "{45E51DB1-8C9C-41DC-BA6F-386035C53A41}"
+!define PREVIEW_IID "{8895B1C6-B41F-4C1C-A562-0D564250836F}"
+!define PREVIEW_HOST "{6D2B5079-2F0B-48DD-AB7F-97CEC514D30B}"
+!define PREVIEW_LIST "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers"
+!define PREVIEW_CLASS "Software\Classes\CLSID\${PREVIEW_CLSID}"
 !define OPTIONS "$INSTDIR\uninstaller.ini"
 !define SETTINGS "Software\DailyShana\GeoGebraClassic5"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\DailyShanaGeoGebraClassic5"
@@ -136,6 +141,24 @@ LangString ShortcutDescription ${LANG_TRADCHINESE} "選擇哪些使用者可以�
     DeleteRegKey HKLM "Software\Classes\${PROGID}"
 !macroend
 
+!macro RegisterConstructionPreview
+    WriteRegStr HKLM "${PREVIEW_CLASS}" "" "GeoGebra 5 mod Preview"
+    WriteRegStr HKLM "${PREVIEW_CLASS}" "AppID" "${PREVIEW_HOST}"
+    WriteRegStr HKLM "${PREVIEW_CLASS}\InprocServer32" "" "$INSTDIR\GeoGebraPreview.dll"
+    WriteRegStr HKLM "${PREVIEW_CLASS}\InprocServer32" "ThreadingModel" "Apartment"
+    WriteRegStr HKLM "${PREVIEW_LIST}" "${PREVIEW_CLSID}" "GeoGebra 5 mod Preview"
+    WriteRegStr HKLM "Software\Classes\${PROGID_GGB}\ShellEx\${PREVIEW_IID}" "" "${PREVIEW_CLSID}"
+    ReadRegStr $0 HKLM "Software\Classes\${LEGACY_PROGID_GGB}" ""
+    ${If} $0 != ""
+        WriteRegStr HKLM "Software\Classes\${LEGACY_PROGID_GGB}\ShellEx\${PREVIEW_IID}" "" "${PREVIEW_CLSID}"
+    ${EndIf}
+!macroend
+
+!macro RemoveConstructionPreview
+    DeleteRegValue HKLM "${PREVIEW_LIST}" "${PREVIEW_CLSID}"
+    DeleteRegKey HKLM "${PREVIEW_CLASS}"
+!macroend
+
 !macro ClearAppRegistration
     SetRegView 64
     DeleteRegValue HKLM "Software\RegisteredApplications" "${APP_ID}"
@@ -236,9 +259,12 @@ SectionEnd
 
 Section -RegisterCapabilities
     SetRegView 64
-    ${IfNot} ${SectionIsSelected} ${ConstructionAssocSection}
+    ${If} ${SectionIsSelected} ${ConstructionAssocSection}
+        !insertmacro RegisterConstructionPreview
+    ${Else}
         !insertmacro RemoveAssociation ".ggb" "${PROGID_GGB}"
         !insertmacro RemoveAssociation ".ggb" "${LEGACY_PROGID_GGB}"
+        !insertmacro RemoveConstructionPreview
     ${EndIf}
     ${IfNot} ${SectionIsSelected} ${ToolsAssocSection}
         !insertmacro RemoveAssociation ".ggt" "${PROGID_GGT}"
@@ -313,6 +339,7 @@ Section "Uninstall"
         Delete "$DESKTOP\${DESKTOP_LINK}.lnk"
     ${EndIf}
     SetRegView 64
+    !insertmacro RemoveConstructionPreview
     DeleteRegValue HKLM "Software\RegisteredApplications" "${APP_ID}"
     DeleteRegKey HKLM "${CAPABILITIES}"
     ReadINIStr $0 "${OPTIONS}" "Associations" "GGB"

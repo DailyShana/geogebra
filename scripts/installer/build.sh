@@ -33,6 +33,7 @@ PYCODE
 mkdir -p "$work/classes" "$work/release"
 app="$work/app"
 test -f "$app/GeoGebra.exe" && test -f "$app/jre/bin/java.exe"
+test -f "$app/GeoGebraPreview.dll"
 "$JAVA_HOME/bin/javac" --release 17 -d "$work/classes" "$scripts/"*.java
 "$JAVA_HOME/bin/jar" --create --file "$app/updater.jar" --main-class InstalledGeoGebra -C "$work/classes" .
 

@@ -64,7 +64,7 @@ python3 "$scripts/rewrite-jars.py" --distribution "$distribution" --jdk17 "$JAVA
 launcher=()
 if [[ "$platform" == windows ]]; then
     "$scripts/build-launcher.sh" "$work"
-    launcher=(--windows-launcher "$work/GeoGebra.exe")
+    launcher=(--windows-launcher "$work/GeoGebra.exe" --windows-preview "$work")
 fi
 python3 "$scripts/package.py" "${launcher[@]}" \
     --distribution "$distribution" --app-lib "$work/app" --reference "$work/$reference" --platform "$platform" \

@@ -13,6 +13,9 @@ DESKTOP_LINK = f"{APP_NAME} (DailyShana)"
 NSIS_KEY = r"Software\DailyShana\GeoGebraClassic5"
 MSI_KEY = NSIS_KEY + "MSI"
 CAPABILITIES = rf"Software\DailyShana\{APP_ID}\Capabilities"
+PREVIEW_CLASS = "{45E51DB1-8C9C-41DC-BA6F-386035C53A41}"
+PREVIEW_IID = "{8895B1C6-B41F-4C1C-A562-0D564250836F}"
+PREVIEW_HOST = "{6D2B5079-2F0B-48DD-AB7F-97CEC514D30B}"
 UPGRADE_CODE = UUID("dba28ff1-e257-40ea-9f68-60d056b54c7a")
 
 
@@ -79,6 +82,15 @@ def add_file_types(install, product):
         registry(item, "Software\\Classes\\" + extension + r"\OpenWithProgids", prog_id, "")
         registry(item, CAPABILITIES + r"\FileAssociations", extension, prog_id)
         registry(item, CAPABILITIES + r"\MIMEAssociations", mime, prog_id)
+    preview = component(install, feature, "ConstructionPreview")
+    preview_name = "GeoGebra 5 mod Preview"
+    clsid = rf"Software\Classes\CLSID\{PREVIEW_CLASS}"
+    registry(preview, clsid, "", preview_name)
+    registry(preview, clsid, "AppID", PREVIEW_HOST)
+    registry(preview, clsid + r"\InprocServer32", "", "[INSTALLDIR]GeoGebraPreview.dll", "yes")
+    registry(preview, clsid + r"\InprocServer32", "ThreadingModel", "Apartment")
+    registry(preview, r"Software\Microsoft\Windows\CurrentVersion\PreviewHandlers", PREVIEW_CLASS, preview_name)
+    registry(preview, rf"Software\Classes\{APP_ID}.ggb\ShellEx\{PREVIEW_IID}", "", PREVIEW_CLASS)
     registry(item, CAPABILITIES, "ApplicationName", APP_NAME)
     registry(item, CAPABILITIES, "ApplicationDescription", APP_NAME)
     registry(item, CAPABILITIES, "ApplicationIcon", "[#Launcher],0")

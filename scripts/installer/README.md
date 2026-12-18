@@ -12,6 +12,14 @@ shared across mod releases. Setup reuses the registered installation directory
 on upgrade, including the old `GeoGebra 5.4 mod` directory or a custom path.
 A fresh installation uses the new default. Windows registration, file
 associations and taskbar grouping use the `GeoGebra5mod` identifier.
+
+The `.ggb` file association feature also registers a native preview handler.
+When GeoGebra 5 mod is the associated app for `.ggb`, turn on **Preview pane**
+in File Explorer or the Windows Open dialog and select a construction. The
+handler displays the PNG embedded in the file without opening the construction.
+The portable ZIP includes the DLL for installer packaging and leaves the
+Windows registry untouched.
+
 Open **GeoGebra 5 mod →
 Update settings and rollback** from the Start menu to turn off automatic checks
 or revert the last application update. The reverted release is skipped until a
@@ -71,8 +79,9 @@ download and run setup. Cached updates and update preferences live under
 Generation 5 requires manual installation for the custom tool changes.
 For `mod-v5.4.940.0-7` the workflow publishes the signed manifest so older
 installations can offer the download page, but omits the update ZIP and its
-checksum from the release. Keep generation 5 for compatible updates so
-users who skip this release still get the installer prompt.
+checksum from that release. Generation 6 requires manual installation of the
+Windows preview handler. Later compatible application updates can keep using
+generation 6.
 
 ## Build locally
 

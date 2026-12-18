@@ -20,3 +20,4 @@ cp -- "$icon" geogebra.ico
 "$work/$toolchain/bin/x86_64-w64-mingw32-clang" \
     -Wall -Wextra -Werror -Os -mwindows -municode -Wl,--no-insert-timestamp \
     "$scripts/launcher.c" launcher-resources.o -lole32 -lshell32 -luuid -o GeoGebra.exe
+bash "$scripts/preview/build.sh" "$work" "$work/$toolchain"

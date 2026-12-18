@@ -240,6 +240,8 @@ def package(args):
             start_command = "bash ./geogebra-portable"
         else:
             shutil.copyfile(args.windows_launcher, bundle / "GeoGebra.exe")
+            for name in ("GeoGebraPreview.dll", "miniz-LICENSE.txt"):
+                shutil.copyfile(args.windows_preview / name, bundle / name)
             start_command = "GeoGebra.exe"
         shutil.copytree(runtime, bundle / runtime.name, symlinks=True)
         (project / "version.txt").write_text(args.version)
@@ -273,6 +275,7 @@ def main():
     parser.add_argument("--distribution", type=Path, required=True, help="Gradle installDist directory")
     parser.add_argument("--reference", type=Path, required=True, help="Extracted official bundle")
     parser.add_argument("--windows-launcher", type=Path, help="Compiled Windows launcher EXE")
+    parser.add_argument("--windows-preview", type=Path, help="Directory with the Windows preview DLL and license")
     parser.add_argument("--platform", choices=("linux", "windows"), default="linux")
     parser.add_argument("--version", required=True)
     parser.add_argument("--mod-version", help="Release tag or development version shown in About")
@@ -287,6 +290,9 @@ def main():
     args = parser.parse_args()
     if args.platform == "windows" and (args.windows_launcher is None or not args.windows_launcher.is_file()):
         parser.error("Windows packaging requires a compiled --windows-launcher")
+    if args.platform == "windows" and (args.windows_preview is None or not all(
+            (args.windows_preview / name).is_file() for name in ("GeoGebraPreview.dll", "miniz-LICENSE.txt"))):
+        parser.error("Windows packaging requires --windows-preview with the preview DLL and miniz license")
     if args.variant is None:
         args.variant = "source" if args.app_lib is None else "source-proguard"
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", args.variant):
