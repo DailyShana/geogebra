@@ -36,7 +36,6 @@ import javax.sound.midi.Sequence;
 import javax.sound.midi.Sequencer;
 import javax.sound.midi.Soundbank;
 import javax.sound.midi.Synthesizer;
-import javax.swing.JFileChooser;
 
 import org.geogebra.common.GeoGebraConstants;
 import org.geogebra.common.main.App;
@@ -211,12 +210,11 @@ public class MidiSoundD implements MetaEventListener {
 		try {
 
 			if ("".equals(filePath) && app.isUsingFullGui()) {
-				// launch a file chooser (just for testing)
-				final JFileChooser fc = new JFileChooser();
-				int returnVal = fc.showOpenDialog(app.getMainComponent());
-				if (returnVal == JFileChooser.APPROVE_OPTION) {
-					filePath = fc.getSelectedFile().getAbsolutePath();
+				File selected = app.getGuiManager().getMidiFile();
+				if (selected == null) {
+					return;
 				}
+				filePath = selected.getAbsolutePath();
 			}
 
 			File f = null;

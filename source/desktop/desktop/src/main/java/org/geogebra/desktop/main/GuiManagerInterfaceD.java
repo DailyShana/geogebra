@@ -101,6 +101,9 @@ public interface GuiManagerInterfaceD extends GuiManagerInterface {
 	 */
 	File getDataFile();
 
+	/** @return selected sound file, or null on cancellation */
+	File getMidiFile();
+
 	/**
 	 * @param renderer renderer
 	 * @return whether renderer belongs to tool dialog

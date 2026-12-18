@@ -22,6 +22,7 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FileDialog;
 import java.awt.Font;
+import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -118,7 +119,7 @@ import org.geogebra.desktop.gui.dialog.DialogManagerD;
 import org.geogebra.desktop.gui.dialog.InputDialogD;
 import org.geogebra.desktop.gui.dialog.InputDialogOpenURL;
 import org.geogebra.desktop.gui.dialog.ToolCreationDialogD;
-import org.geogebra.desktop.gui.dialog.WindowsOpenFileDialog;
+import org.geogebra.desktop.gui.dialog.WindowsFileDialog;
 import org.geogebra.desktop.gui.inputbar.AlgebraInputD;
 import org.geogebra.desktop.gui.inputbar.InputBarHelpPanelD;
 import org.geogebra.desktop.gui.layout.DockPanelD;
@@ -172,6 +173,11 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 	public static final DataFlavor uriListFlavor = getFlavor("text/uri-list; class=java.lang.String");
 	private static final boolean USE_COMPRESSED_VIEW = true;
 	private static final int CV_UPDATES_PER_SECOND = 3;
+	private static final List<FileExtensions> IMAGE_FILE_TYPES = List.of(FileExtensions.JPG,
+			FileExtensions.JPEG, FileExtensions.PNG, FileExtensions.GIF, FileExtensions.BMP,
+			FileExtensions.SVG);
+	private static final List<FileExtensions> DATA_FILE_TYPES =
+			List.of(FileExtensions.TXT, FileExtensions.CSV, FileExtensions.DAT);
 
 	protected DialogManagerD dialogManager;
 	protected DialogManagerD.Factory dialogManagerFactory;
@@ -1384,33 +1390,9 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 
 					getApp().setCurrentPath(new File(fd.getDirectory()));
 
-				} else { // not running on Mac
-
-					getDialogManager().initFileChooser();
-					GeoGebraFileChooser fileChooser = getDialogManager().getFileChooser();
-
-					fileChooser.setMode(GeoGebraFileChooser.MODE_IMAGES);
-					fileChooser.setCurrentDirectory(getApp().getCurrentImagePath());
-
-					FileExtensionFilter fileFilter = new FileExtensionFilter();
-					fileFilter.addExtension(FileExtensions.JPG);
-					fileFilter.addExtension(FileExtensions.JPEG);
-					fileFilter.addExtension(FileExtensions.PNG);
-					fileFilter.addExtension(FileExtensions.GIF);
-					fileFilter.addExtension(FileExtensions.BMP);
-					fileFilter.addExtension(FileExtensions.SVG);
-					fileFilter.setDescription(getLocalization().getMenu("Image"));
-					fileChooser.resetChoosableFileFilters();
-					fileChooser.setFileFilter(fileFilter);
-
-					int returnVal = fileChooser.showOpenDialog(getApp().getMainComponent());
-					if (returnVal == JFileChooser.APPROVE_OPTION) {
-						imageFile = fileChooser.getSelectedFile();
-						if (imageFile != null) {
-							getApp().setCurrentImagePath(imageFile.getParentFile());
-							GeoGebraPreferencesD.getPref().saveDefaultImagePath(getApp().getCurrentImagePath());
-						}
-					}
+				} else {
+					imageFile = selectInputFile(GeoGebraFileChooser.MODE_IMAGES,
+							loc.getMenu("Image"), IMAGE_FILE_TYPES);
 				}
 			}
 
@@ -1439,9 +1421,6 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 
 	@Override
 	public File getDataFile() {
-
-		// TODO -- create MODE_DATA that shows preview of text file (or no
-		// preview?)
 
 		File dataFile = null;
 
@@ -1477,30 +1456,8 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 				return dataFile;
 			}
 
-			getDialogManager().initFileChooser();
-			GeoGebraFileChooser fileChooser = getDialogManager().getFileChooser();
-
-			fileChooser.setMode(GeoGebraFileChooser.MODE_DATA);
-			fileChooser.setCurrentDirectory(getApp().getCurrentImagePath());
-
-			FileExtensionFilter fileFilter = new FileExtensionFilter();
-			fileFilter.addExtension(FileExtensions.TXT);
-			fileFilter.addExtension(FileExtensions.CSV);
-			fileFilter.addExtension(FileExtensions.DAT);
-
-			// fileFilter.setDescription(app.getPlain("Image"));
-			fileChooser.resetChoosableFileFilters();
-			fileChooser.setFileFilter(fileFilter);
-
-			int returnVal = fileChooser.showOpenDialog(getApp().getMainComponent());
-			if (returnVal == JFileChooser.APPROVE_OPTION) {
-				dataFile = fileChooser.getSelectedFile();
-				if (dataFile != null) {
-					getApp().setCurrentImagePath(dataFile.getParentFile());
-					GeoGebraPreferencesD.getPref().saveDefaultImagePath(getApp().getCurrentImagePath());
-				}
-			}
-			getApp().setDefaultCursor();
+			dataFile = selectInputFile(GeoGebraFileChooser.MODE_DATA, loc.getMenu("Data"),
+					DATA_FILE_TYPES);
 		} catch (Exception e) {
 			getApp().setDefaultCursor();
 			Log.debug(e);
@@ -1510,6 +1467,56 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 
 		getApp().setDefaultCursor();
 		return dataFile;
+	}
+
+	private File selectInputFile(int mode, String name, List<FileExtensions> extensions) {
+		File file;
+		File directory = getApp().getCurrentImagePath();
+		if (AppD.WINDOWS) {
+			getApp().setDefaultCursor();
+			file = getWindowsSelection(WindowsFileDialog.openSingle(getFileDialogOwner(),
+					loc.getMenu("Load"), directory, List.of(
+							windowsFileFilter(name, filePattern(extensions)),
+							OpenFileType.ALL.windowsFilter(loc))));
+		} else {
+			getDialogManager().initFileChooser();
+			GeoGebraFileChooser chooser = getDialogManager().getFileChooser();
+			chooser.setMode(mode);
+			chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+			chooser.setCurrentDirectory(directory);
+			FileExtensionFilter filter = new FileExtensionFilter();
+			extensions.forEach(filter::addExtension);
+			filter.setDescription(name);
+			chooser.resetChoosableFileFilters();
+			chooser.setFileFilter(filter);
+			file = chooser.showOpenDialog(getApp().getMainComponent()) == JFileChooser.APPROVE_OPTION
+					? chooser.getSelectedFile() : null;
+		}
+		if (file != null) {
+			getApp().setCurrentImagePath(file.getParentFile());
+			GeoGebraPreferencesD.getPref().saveDefaultImagePath(getApp().getCurrentImagePath());
+		}
+		return file;
+	}
+
+	@Override
+	public File getMidiFile() {
+		if (AppD.WINDOWS) {
+			return getWindowsSelection(WindowsFileDialog.openSingle(getFileDialogOwner(),
+					loc.getMenu("Load"), getApp().getCurrentPath(),
+					List.of(OpenFileType.ALL.windowsFilter(loc))));
+		}
+		JFileChooser chooser = new JFileChooser();
+		return chooser.showOpenDialog(getApp().getMainComponent()) == JFileChooser.APPROVE_OPTION
+				? chooser.getSelectedFile() : null;
+	}
+
+	private File getWindowsSelection(WindowsFileDialog.Selection selection) {
+		if (selection == null) {
+			getApp().showError(Errors.FileDialogUnavailable);
+			return null;
+		}
+		return selection.firstFile();
 	}
 
 	// returns true for YES or NO and false for CANCEL
@@ -1660,6 +1667,61 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 			return file;
 		}
 
+		int filterIndex = 0;
+		if (selectedFile != null) {
+			FileExtensions selectedExtension = StringUtil.getFileExtension(selectedFile.getName());
+			for (int i = 0; i < fileExtensions.length; i++) {
+				if (fileExtensions[i] == selectedExtension) {
+					filterIndex = i;
+					break;
+				}
+			}
+			fileExtension = fileExtensions[filterIndex];
+			selectedFile = addExtension(selectedFile, fileExtension);
+		}
+
+		if (AppD.WINDOWS && dirsOnly) {
+			getApp().setDefaultCursor();
+			File directory = selectedFile0 != null && selectedFile0.isDirectory() ? selectedFile0
+					: getApp().getCurrentPath();
+			return getWindowsSelection(WindowsFileDialog.selectFolder(getFileDialogOwner(), directory));
+		}
+
+		if (AppD.WINDOWS) {
+			List<WindowsFileDialog.Filter> filters = new ArrayList<>();
+			for (int i = 0; i < fileExtensions.length; i++) {
+				String pattern = "*." + fileExtensions[i];
+				String label = i < fileDescriptions.length ? fileDescriptions[i] : null;
+				filters.add(windowsFileFilter(label == null ? loc.getMenu("Files") : label, pattern));
+			}
+			File directory = selectedFile != null && selectedFile.getParentFile() != null
+					? selectedFile.getParentFile() : getApp().getCurrentPath();
+			getApp().setDefaultCursor();
+			while (true) {
+				WindowsFileDialog.Selection selection = WindowsFileDialog.save(getFileDialogOwner(),
+						loc.getMenu("SaveAs"), directory, selectedFile == null ? null : selectedFile.getName(),
+						filters, new WindowsFileDialog.SaveOptions(filterIndex, fileExtension.toString(),
+								promptOverwrite));
+				File chosen = getWindowsSelection(selection);
+				if (chosen == null) {
+					return null;
+				}
+				int index = selection.filterIndex();
+				filterIndex = index >= 0 && index < fileExtensions.length ? index : 0;
+				fileExtension = fileExtensions[filterIndex];
+				File target = prepareSaveTarget(chosen, fileExtension);
+				lastFilenameOfSaveDialog = target.getName();
+				// Windows confirmed the path returned by the dialog. If GeoGebra changes
+				// the name, confirm any overwrite at the actual destination separately.
+				if (!promptOverwrite || chosen.equals(target) || !target.exists()
+						|| confirmOverwrite(target)) {
+					return target;
+				}
+				selectedFile = target;
+				directory = target.getParentFile();
+			}
+		}
+
 		getDialogManager().initFileChooser();
 		GeoGebraFileChooser fileChooser = getDialogManager().getFileChooser();
 
@@ -1670,27 +1732,13 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 			fileChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
 		}
 
-		// set selected file
-		if (selectedFile != null) {
-			fileExtension = StringUtil.getFileExtension(selectedFile.getName());
-			int i = 0;
-			while (i < fileExtensions.length && !fileExtension.equals(fileExtensions[i])) {
-				i++;
-			}
-			if (i >= fileExtensions.length) {
-				fileExtension = fileExtensions[0];
-			}
-			selectedFile = addExtension(selectedFile, fileExtension);
-			fileChooser.setSelectedFile(selectedFile);
-		} else {
-			fileChooser.setSelectedFile(null);
-		}
+		fileChooser.setSelectedFile(selectedFile);
 		fileChooser.resetChoosableFileFilters();
 		FileExtensionFilter fileFilter;
 		FileExtensionFilter mainFilter = null;
 		for (int i = 0; i < fileExtensions.length; i++) {
 			fileFilter = new FileExtensionFilter(fileExtensions[i]);
-			if (fileDescriptions.length >= i && fileDescriptions[i] != null) {
+			if (i < fileDescriptions.length && fileDescriptions[i] != null) {
 				fileFilter.setDescription(fileDescriptions[i]);
 			}
 			fileChooser.addChoosableFileFilter(fileFilter);
@@ -1713,38 +1761,10 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 					fileExtension = fileExtensions[0];
 				}
 
-				// remove all special characters from HTML filename
-				if (fileExtension.equals(FileExtensions.HTML)) {
-					file = removeExtension(file);
-					file = new File(file.getParent(), UtilD.keepOnlyLettersAndDigits(file.getName()));
-				}
-
-				// remove "*<>/\?|:
-				file = new File(file.getParent(), Util.processFilename(file.getName()));
-
-				// add file extension
-				file = addExtension(file, fileExtension);
+				file = prepareSaveTarget(file, fileExtension);
 				fileChooser.setSelectedFile(file);
 				lastFilenameOfSaveDialog = file.getName();
-
-				if (promptOverwrite && file.exists()) {
-					// ask overwrite question
-
-					Object[] options = {getLocalization().getMenu("Overwrite"), loc.getMenu("DontOverwrite")};
-					int n = JOptionPane.showOptionDialog(
-							getApp().getMainComponent(),
-							getLocalization().getMenu("OverwriteFile") + "\n" + file.getName(),
-							getLocalization().getMenu("Question"),
-							JOptionPane.DEFAULT_OPTION,
-							JOptionPane.WARNING_MESSAGE,
-							null,
-							options,
-							options[1]);
-
-					done = n == 0;
-				} else {
-					done = true;
-				}
+				done = !promptOverwrite || !file.exists() || confirmOverwrite(file);
 			} else {
 				file = null;
 				break;
@@ -1752,6 +1772,25 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 		}
 
 		return file;
+	}
+
+	private static File prepareSaveTarget(File file, FileExtensions extension) {
+		if (extension == FileExtensions.HTML) {
+			file = removeExtension(file);
+			file = new File(file.getParentFile(), UtilD.keepOnlyLettersAndDigits(file.getName()));
+		}
+		return addExtension(new File(file.getParentFile(), Util.processFilename(file.getName())),
+				extension);
+	}
+
+	private boolean confirmOverwrite(File file) {
+		Object[] options = {loc.getMenu("Overwrite"), loc.getMenu("DontOverwrite")};
+		return JOptionPane.showOptionDialog(
+				getApp().getMainComponent(),
+				loc.getMenu("OverwriteFile") + "\n" + file.getName(),
+				loc.getMenu("Question"),
+				JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1])
+				== 0;
 	}
 
 	private static File addExtension(File file, FileExtensions fileExtension) {
@@ -1871,7 +1910,8 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 	 */
 	public void openFile(File file) {
 		if (getApp().isSaved() || saveCurrentFile()) {
-			if (AppD.WINDOWS && openWithWindowsDialog(file)) {
+			if (AppD.WINDOWS) {
+				openWithWindowsDialog(file);
 				return;
 			}
 			getApp().setWaitCursor();
@@ -1970,26 +2010,48 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 		}
 	}
 
-	private boolean openWithWindowsDialog(File file) {
+	private Window getFileDialogOwner() {
 		Component component = getApp().getMainComponent();
 		Window owner = component instanceof Window window ? window
 				: component == null ? null : SwingUtilities.getWindowAncestor(component);
+		Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+		if (active != null && active.isShowing()) {
+			for (Window window = active; window != null; window = window.getOwner()) {
+				if (window == owner) {
+					return active;
+				}
+			}
+		}
+		return owner;
+	}
+
+	private static String filePattern(List<FileExtensions> extensions) {
+		return extensions.isEmpty() ? "*.*" : extensions.stream()
+				.map(extension -> "*." + extension).collect(Collectors.joining(";"));
+	}
+
+	private static WindowsFileDialog.Filter windowsFileFilter(String label, String pattern) {
+		return new WindowsFileDialog.Filter(
+				label + " (" + pattern.replace(";", ", ") + ")", pattern);
+	}
+
+	private void openWithWindowsDialog(File file) {
 		File selected = file == null ? getApp().getCurrentFile() : file;
 		File folder = file == null ? getApp().getCurrentPath() : file.getAbsoluteFile().getParentFile();
 		OpenFileType[] types = OpenFileType.values();
-		List<WindowsOpenFileDialog.Filter> filters = new ArrayList<>();
+		List<WindowsFileDialog.Filter> filters = new ArrayList<>();
 		for (OpenFileType type : types) {
 			filters.add(type.windowsFilter(loc));
 		}
-		WindowsOpenFileDialog.Selection selection = WindowsOpenFileDialog.choose(owner,
+		WindowsFileDialog.Selection selection = WindowsFileDialog.open(getFileDialogOwner(),
 				loc.getMenu("Load"), folder, selected == null ? null : selected.getName(), filters);
 		if (selection == null) {
-			return false;
+			getApp().showError(Errors.FileDialogUnavailable);
+			return;
 		}
 		int index = selection.filterIndex();
 		OpenFileType type = index >= 0 && index < types.length ? types[index] : OpenFileType.ALL;
 		openSelectedFiles(selection.files(), type);
-		return true;
 	}
 
 	private void openSelectedFiles(File[] files, OpenFileType type) {
@@ -2046,11 +2108,8 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 			};
 		}
 
-		WindowsOpenFileDialog.Filter windowsFilter(Localization loc) {
-			String pattern = extensions.isEmpty() ? "*.*" : extensions.stream()
-					.map(extension -> "*." + extension).collect(Collectors.joining(";"));
-			return new WindowsOpenFileDialog.Filter(
-					label(loc) + " (" + pattern.replace(";", ", ") + ")", pattern);
+		WindowsFileDialog.Filter windowsFilter(Localization loc) {
+			return windowsFileFilter(label(loc), filePattern(extensions));
 		}
 	}
 

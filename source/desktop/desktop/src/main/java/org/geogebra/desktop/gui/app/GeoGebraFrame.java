@@ -505,8 +505,9 @@ public class GeoGebraFrame extends JFrame
 		@Override
 		public void run() {
 
-			// init file chooser
-			((DialogManagerD) this.app.getDialogManager()).initFileChooser();
+			if (!AppD.WINDOWS) {
+				((DialogManagerD) this.app.getDialogManager()).initFileChooser();
+			}
 			// check if newer version is available
 			// must be done last as internet may not be available
 			checkVersion();

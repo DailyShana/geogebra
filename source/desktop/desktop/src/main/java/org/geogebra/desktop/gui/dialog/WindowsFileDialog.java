@@ -38,13 +38,15 @@ import com.sun.jna.WString;
 import com.sun.jna.ptr.IntByReference;
 import com.sun.jna.ptr.PointerByReference;
 
-/** Calls the Windows Common Item Dialog (IFileOpenDialog). */
-public final class WindowsOpenFileDialog {
+/** Calls the Windows Common Item Dialog for opening and saving files. */
+public final class WindowsFileDialog {
 	private static final int COINIT_APARTMENTTHREADED = 2;
 	private static final int CLSCTX_INPROC_SERVER = 1;
 	private static final int CANCELLED = 0x800704C7;
 	private static final int SIGDN_FILESYSPATH = 0x80058000;
+	private static final int FOS_OVERWRITEPROMPT = 0x2;
 	private static final int FOS_NOCHANGEDIR = 0x8;
+	private static final int FOS_PICKFOLDERS = 0x20;
 	private static final int FOS_FORCEFILESYSTEM = 0x40;
 	private static final int FOS_ALLOWMULTISELECT = 0x200;
 	private static final int FOS_PATHMUSTEXIST = 0x800;
@@ -54,6 +56,10 @@ public final class WindowsOpenFileDialog {
 			UUID.fromString("dc1c5a9c-e88a-4dde-a5a1-60f82a20aef7");
 	private static final UUID IFILE_OPEN_DIALOG =
 			UUID.fromString("d57c7288-d4ad-4768-be02-9d969532d960");
+	private static final UUID FILE_SAVE_DIALOG =
+			UUID.fromString("c0b4e2f3-ba21-4773-8dba-335ec946eb8b");
+	private static final UUID IFILE_SAVE_DIALOG =
+			UUID.fromString("84bccd23-5fde-4cdb-aea4-af64b83d78ab");
 	private static final UUID ISHELL_ITEM =
 			UUID.fromString("43826d1e-e718-42ee-bc55-a1e261c37bfe");
 
@@ -68,19 +74,31 @@ public final class WindowsOpenFileDialog {
 	private static final int SET_FOLDER = 12;
 	private static final int SET_FILE_NAME = 15;
 	private static final int SET_TITLE = 17;
+	private static final int GET_RESULT = 20;
+	private static final int SET_DEFAULT_EXTENSION = 22;
 	private static final int GET_RESULTS = 27; // IFileOpenDialog
 	private static final int GET_DISPLAY_NAME = 5; // IShellItem
 	private static final int GET_COUNT = 7; // IShellItemArray
 	private static final int GET_ITEM_AT = 8;
 
-	private WindowsOpenFileDialog() {
+	private WindowsFileDialog() {
 	}
 
 	/** A label and a semicolon-delimited Windows file pattern. */
 	public record Filter(String label, String pattern) { }
 
 	/** The selection and its zero-based filter index. No files means the user cancelled. */
-	public record Selection(File[] files, int filterIndex) { }
+	public record Selection(File[] files, int filterIndex) {
+		/** @return the selected file or folder, or null on cancellation */
+		public File firstFile() {
+			return files.length == 0 ? null : files[0];
+		}
+	}
+
+	/** The initial save filter, its extension and whether Windows should confirm overwrites. */
+	public record SaveOptions(int filterIndex, String extension, boolean promptOverwrite) { }
+
+	private enum Mode { OPEN_FILES, OPEN_FILE, SELECT_FOLDER, SAVE }
 
 	/**
 	 * Shows an owned file dialog on a separate COM apartment while Swing processes events.
@@ -91,20 +109,59 @@ public final class WindowsOpenFileDialog {
 	 * @param filters file types in display order
 	 * @return selection, or null if the native dialog is unavailable
 	 */
-	public static Selection choose(Window owner, String title, File directory, String filename,
+	public static Selection open(Window owner, String title, File directory, String filename,
 			List<Filter> filters) {
+		return choose(owner, title, directory, filename, filters, Mode.OPEN_FILES, null);
+	}
+
+	/**
+	 * @param owner the visible top-level window
+	 * @param title dialog title
+	 * @param directory initial folder, if any
+	 * @param filters file types in display order
+	 * @return selection, or null if the native dialog is unavailable
+	 */
+	public static Selection openSingle(Window owner, String title, File directory, List<Filter> filters) {
+		return choose(owner, title, directory, null, filters, Mode.OPEN_FILE, null);
+	}
+
+	/**
+	 * @param owner the visible top-level window
+	 * @param directory initial folder, if any
+	 * @return selection, or null if the native dialog is unavailable
+	 */
+	public static Selection selectFolder(Window owner, File directory) {
+		return choose(owner, null, directory, null, List.of(), Mode.SELECT_FOLDER, null);
+	}
+
+	/**
+	 * @param owner the visible top-level window
+	 * @param title dialog title
+	 * @param directory initial folder, if any
+	 * @param filename initial filename, if any
+	 * @param filters file types in display order
+	 * @param options save options
+	 * @return selection, or null if the native dialog is unavailable
+	 */
+	public static Selection save(Window owner, String title, File directory, String filename,
+			List<Filter> filters, SaveOptions options) {
+		return choose(owner, title, directory, filename, filters, Mode.SAVE, options);
+	}
+
+	private static Selection choose(Window owner, String title, File directory, String filename,
+			List<Filter> filters, Mode mode, SaveOptions save) {
 		if (owner == null || !owner.isShowing()) {
 			return null;
 		}
 		try {
 			Pointer handle = Native.getWindowPointer(owner);
 			if (!EventQueue.isDispatchThread()) {
-				return show(handle, title, directory, filename, filters);
+				return show(handle, title, directory, filename, filters, mode, save);
 			}
 			SecondaryLoop loop = Toolkit.getDefaultToolkit().getSystemEventQueue()
 					.createSecondaryLoop();
 			FutureTask<Selection> job = new FutureTask<>(
-					() -> show(handle, title, directory, filename, filters)) {
+					() -> show(handle, title, directory, filename, filters, mode, save)) {
 				@Override
 				protected void done() {
 					EventQueue.invokeLater(loop::exit);
@@ -125,7 +182,7 @@ public final class WindowsOpenFileDialog {
 	}
 
 	private static Selection show(Pointer owner, String title, File directory, String filename,
-			List<Filter> filters) {
+			List<Filter> filters, Mode mode, SaveOptions save) {
 		// COMDLG_FILTERSPEC is a pair of UTF-16 string pointers. Keep all strings alive
 		// until the dialog has been released.
 		WString[] specs = new WString[filters.size() * 2];
@@ -136,21 +193,24 @@ public final class WindowsOpenFileDialog {
 		NativeLibrary ole = NativeLibrary.getInstance("ole32");
 		check(function(ole, "CoInitializeEx").invokeInt(
 				new Object[] {null, COINIT_APARTMENTTHREADED}));
-		try (Memory classId = guid(FILE_OPEN_DIALOG);
-				Memory interfaceId = guid(IFILE_OPEN_DIALOG);
+		try (Memory classId = guid(mode == Mode.SAVE ? FILE_SAVE_DIALOG : FILE_OPEN_DIALOG);
+				Memory interfaceId = guid(mode == Mode.SAVE ? IFILE_SAVE_DIALOG : IFILE_OPEN_DIALOG);
 				StringArray fileTypes = new StringArray(specs)) {
 			PointerByReference pointer = new PointerByReference();
 			check(function(ole, "CoCreateInstance").invokeInt(
 					new Object[] {classId, null, CLSCTX_INPROC_SERVER, interfaceId, pointer}));
 			try (ComObject dialog = new ComObject(pointer.getValue())) {
-				IntByReference options = new IntByReference();
-				check(dialog.call(GET_OPTIONS, options));
-				check(dialog.call(SET_OPTIONS, options.getValue() | FOS_NOCHANGEDIR
-						| FOS_FORCEFILESYSTEM | FOS_ALLOWMULTISELECT
-						| FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST));
-				check(dialog.call(SET_FILE_TYPES, filters.size(), fileTypes));
-				check(dialog.call(SET_FILE_TYPE_INDEX, 1));
-				check(dialog.call(SET_TITLE, new WString(title)));
+				setOptions(dialog, mode, save);
+				if (mode != Mode.SELECT_FOLDER) {
+					check(dialog.call(SET_FILE_TYPES, filters.size(), fileTypes));
+					check(dialog.call(SET_FILE_TYPE_INDEX, save == null ? 1 : save.filterIndex() + 1));
+				}
+				if (save != null) {
+					check(dialog.call(SET_DEFAULT_EXTENSION, new WString(save.extension())));
+				}
+				if (title != null) {
+					check(dialog.call(SET_TITLE, new WString(title)));
+				}
 				setFolder(dialog, directory);
 				if (filename != null) {
 					check(dialog.call(SET_FILE_NAME, new WString(filename)));
@@ -161,11 +221,25 @@ public final class WindowsOpenFileDialog {
 					return new Selection(new File[0], 0);
 				}
 				check(result);
-				return readSelection(dialog, ole);
+				return readSelection(dialog, ole, mode);
 			}
 		} finally {
 			function(ole, "CoUninitialize").invokeVoid(new Object[0]);
 		}
+	}
+
+	private static void setOptions(ComObject dialog, Mode mode, SaveOptions save) {
+		IntByReference options = new IntByReference();
+		check(dialog.call(GET_OPTIONS, options));
+		int flags = options.getValue() | FOS_NOCHANGEDIR | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST;
+		flags &= ~(FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT | FOS_OVERWRITEPROMPT);
+		flags |= switch (mode) {
+			case OPEN_FILES -> FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT;
+			case OPEN_FILE -> FOS_FILEMUSTEXIST;
+			case SELECT_FOLDER -> FOS_PICKFOLDERS;
+			case SAVE -> save.promptOverwrite() ? FOS_OVERWRITEPROMPT : 0;
+		};
+		check(dialog.call(SET_OPTIONS, flags));
 	}
 
 	private static void setFolder(ComObject dialog, File directory) {
@@ -187,10 +261,18 @@ public final class WindowsOpenFileDialog {
 		}
 	}
 
-	private static Selection readSelection(ComObject dialog, NativeLibrary ole) {
+	private static Selection readSelection(ComObject dialog, NativeLibrary ole, Mode mode) {
 		IntByReference filter = new IntByReference();
-		check(dialog.call(GET_FILE_TYPE_INDEX, filter));
+		int filterIndex = 0;
+		if (mode != Mode.SELECT_FOLDER) {
+			check(dialog.call(GET_FILE_TYPE_INDEX, filter));
+			filterIndex = filter.getValue() - 1;
+		}
 		PointerByReference pointer = new PointerByReference();
+		if (mode != Mode.OPEN_FILES) {
+			check(dialog.call(GET_RESULT, pointer));
+			return new Selection(new File[] {readFile(pointer.getValue(), ole)}, filterIndex);
+		}
 		check(dialog.call(GET_RESULTS, pointer));
 		try (ComObject selection = new ComObject(pointer.getValue())) {
 			IntByReference count = new IntByReference();
@@ -198,17 +280,22 @@ public final class WindowsOpenFileDialog {
 			File[] files = new File[count.getValue()];
 			for (int i = 0; i < files.length; i++) {
 				check(selection.call(GET_ITEM_AT, i, pointer));
-				try (ComObject item = new ComObject(pointer.getValue())) {
-					check(item.call(GET_DISPLAY_NAME, SIGDN_FILESYSPATH, pointer));
-					Pointer path = pointer.getValue();
-					try {
-						files[i] = new File(path.getWideString(0));
-					} finally {
-						function(ole, "CoTaskMemFree").invokeVoid(new Object[] {path});
-					}
-				}
+				files[i] = readFile(pointer.getValue(), ole);
 			}
-			return new Selection(files, filter.getValue() - 1);
+			return new Selection(files, filterIndex);
+		}
+	}
+
+	private static File readFile(Pointer shellItem, NativeLibrary ole) {
+		try (ComObject item = new ComObject(shellItem)) {
+			PointerByReference pointer = new PointerByReference();
+			check(item.call(GET_DISPLAY_NAME, SIGDN_FILESYSPATH, pointer));
+			Pointer path = pointer.getValue();
+			try {
+				return new File(path.getWideString(0));
+			} finally {
+				function(ole, "CoTaskMemFree").invokeVoid(new Object[] {path});
+			}
 		}
 	}
 

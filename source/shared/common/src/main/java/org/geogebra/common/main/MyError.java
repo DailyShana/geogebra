@@ -285,6 +285,8 @@ public class MyError extends Error {
 
 		LoadFileFailed("LoadFileFailed", "Opening file failed"),
 
+		FileDialogUnavailable("FileDialogUnavailable", "The Windows file dialog could not be opened."),
+
 		NotAuthorized("NotAuthorized", "Not authorized"),
 
 		SaveFileFailed("SaveFileFailed", "Saving file failed"),
