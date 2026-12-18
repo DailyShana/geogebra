@@ -24,6 +24,7 @@ import java.awt.FileDialog;
 import java.awt.Font;
 import java.awt.Point;
 import java.awt.Toolkit;
+import java.awt.Window;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
@@ -42,9 +43,11 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 import javax.imageio.ImageIO;
 import javax.swing.AbstractAction;
@@ -58,6 +61,7 @@ import javax.swing.JMenuBar;
 import javax.swing.JOptionPane;
 import javax.swing.ListCellRenderer;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.filechooser.FileFilter;
 import javax.swing.text.JTextComponent;
 
@@ -114,6 +118,7 @@ import org.geogebra.desktop.gui.dialog.DialogManagerD;
 import org.geogebra.desktop.gui.dialog.InputDialogD;
 import org.geogebra.desktop.gui.dialog.InputDialogOpenURL;
 import org.geogebra.desktop.gui.dialog.ToolCreationDialogD;
+import org.geogebra.desktop.gui.dialog.WindowsOpenFileDialog;
 import org.geogebra.desktop.gui.inputbar.AlgebraInputD;
 import org.geogebra.desktop.gui.inputbar.InputBarHelpPanelD;
 import org.geogebra.desktop.gui.layout.DockPanelD;
@@ -1866,6 +1871,9 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 	 */
 	public void openFile(File file) {
 		if (getApp().isSaved() || saveCurrentFile()) {
+			if (AppD.WINDOWS && openWithWindowsDialog(file)) {
+				return;
+			}
 			getApp().setWaitCursor();
 
 			if (getApp().macsandbox) {
@@ -1922,109 +1930,127 @@ public class GuiManagerD extends GuiManager implements GuiManagerInterfaceD {
 			fileChooser.setMultiSelectionEnabled(true);
 			fileChooser.setSelectedFile(oldCurrentFile);
 
-			// GeoGebra File Filter
-			FileExtensionFilter fileFilter = new FileExtensionFilter();
-			fileFilter.addExtension(FileExtensions.GEOGEBRA);
-			fileFilter.addExtension(FileExtensions.GEOGEBRA_TOOL);
-			fileFilter.addExtension(FileExtensions.HTML);
-			fileFilter.addExtension(FileExtensions.HTM);
-			fileFilter.setDescription(GeoGebraConstants.APPLICATION_NAME + loc.getMenu("Files"));
 			fileChooser.resetChoosableFileFilters();
-			fileChooser.addChoosableFileFilter(fileFilter);
-
-			FileExtensionFilter insertFilter = new FileExtensionFilter();
-			insertFilter.addExtension(FileExtensions.GEOGEBRA);
-			insertFilter.setDescription(loc.getMenu("InsertFile"));
-			fileChooser.addChoosableFileFilter(insertFilter);
-
-			FileExtensionFilter templateFilter = new FileExtensionFilter();
-			templateFilter.addExtension(FileExtensions.GEOGEBRA);
-			templateFilter.setDescription(loc.getMenu("ApplyTemplate"));
-			fileChooser.addChoosableFileFilter(templateFilter);
-
-			FileExtensionFilter offFilter = new FileExtensionFilter(FileExtensions.OFF);
-			// TODO: Localization
-			offFilter.setDescription("OFF file");
-			fileChooser.addChoosableFileFilter(offFilter);
+			FileExtensionFilter[] filters = new FileExtensionFilter[OpenFileType.ALL.ordinal()];
+			for (int i = 0; i < filters.length; i++) {
+				OpenFileType type = OpenFileType.values()[i];
+				FileExtensionFilter filter = new FileExtensionFilter();
+				for (FileExtensions extension : type.extensions) {
+					filter.addExtension(extension);
+				}
+				filter.setDescription(type.label(loc));
+				filters[i] = filter;
+				fileChooser.addChoosableFileFilter(filter);
+			}
 
 			if (oldCurrentFile == null
 					|| StringUtil.getFileExtension(oldCurrentFile.getName()).equals(FileExtensions.GEOGEBRA)
 					|| StringUtil.getFileExtension(oldCurrentFile.getName())
 							.equals(FileExtensions.GEOGEBRA_TOOL)) {
-				fileChooser.setFileFilter(fileFilter);
+				fileChooser.setFileFilter(filters[OpenFileType.GEOGEBRA.ordinal()]);
 			}
 
 			getApp().setDefaultCursor();
-			int returnVal = fileChooser.showOpenDialog(getApp().getMainComponent());
-
-			File[] files = null;
-			if (returnVal == JFileChooser.APPROVE_OPTION) {
-				files = fileChooser.getSelectedFiles();
+			try {
+				if (fileChooser.showOpenDialog(getApp().getMainComponent())
+						== JFileChooser.APPROVE_OPTION) {
+					FileFilter filter = fileChooser.getFileFilter();
+					OpenFileType type = OpenFileType.ALL;
+					for (int i = 0; i < filters.length; i++) {
+						if (filters[i] == filter) {
+							type = OpenFileType.values()[i];
+							break;
+						}
+					}
+					openSelectedFiles(fileChooser.getSelectedFiles(), type);
+				}
+			} finally {
+				fileChooser.setMultiSelectionEnabled(false);
 			}
+		}
+	}
 
-			FileFilter filter = fileChooser.getFileFilter();
+	private boolean openWithWindowsDialog(File file) {
+		Component component = getApp().getMainComponent();
+		Window owner = component instanceof Window window ? window
+				: component == null ? null : SwingUtilities.getWindowAncestor(component);
+		File selected = file == null ? getApp().getCurrentFile() : file;
+		File folder = file == null ? getApp().getCurrentPath() : file.getAbsoluteFile().getParentFile();
+		OpenFileType[] types = OpenFileType.values();
+		List<WindowsOpenFileDialog.Filter> filters = new ArrayList<>();
+		for (OpenFileType type : types) {
+			filters.add(type.windowsFilter(loc));
+		}
+		WindowsOpenFileDialog.Selection selection = WindowsOpenFileDialog.choose(owner,
+				loc.getMenu("Load"), folder, selected == null ? null : selected.getName(), filters);
+		if (selection == null) {
+			return false;
+		}
+		int index = selection.filterIndex();
+		OpenFileType type = index >= 0 && index < types.length ? types[index] : OpenFileType.ALL;
+		openSelectedFiles(selection.files(), type);
+		return true;
+	}
 
-			if (filter == fileFilter) {
-				fileFilter = (FileExtensionFilter) fileChooser.getFileFilter();
-				doOpenFiles(files, true, fileFilter.getExtension());
-			} else if (filter == templateFilter) {
-				// #4403
-				getApp().setWaitCursor();
-				getApp().setMoveMode();
-
-				for (int i = 0; i < files.length; i++) {
-
-					File file0 = files[i];
-
-					if (!file0.exists()) {
-						file0 = addExtension(file0, FileExtensions.GEOGEBRA);
-					}
-
-					getApp().applyTemplate(file0);
-				}
-
-				getApp().setDefaultCursor();
-
-			} else if (filter == insertFilter) {
-
-				getApp().setWaitCursor();
-				getApp().setMoveMode();
-
-				for (int i = 0; i < files.length; i++) {
-
-					File file0 = files[i];
-
-					if (!file0.exists()) {
-						file0 = addExtension(file0, FileExtensions.GEOGEBRA);
-					}
-
-					getApp().insertFile(file0);
-				}
-
-				getApp().setDefaultCursor();
-
-			} else if (filter == offFilter) {
-
-				getApp().setWaitCursor();
-				getApp().setMoveMode();
-
-				for (int i = 0; i < files.length; i++) {
-
-					File file0 = files[i];
-
-					if (!file0.exists()) {
-						files[i] = addExtension(file0, FileExtensions.OFF);
-					}
-				}
-
-				doOpenFiles(files, true);
-				getApp().setDefaultCursor();
-
+	private void openSelectedFiles(File[] files, OpenFileType type) {
+		if (files.length == 0) {
+			return;
+		}
+		if (type == OpenFileType.GEOGEBRA || type == OpenFileType.ALL) {
+			doOpenFiles(files, true);
+			return;
+		}
+		getApp().setWaitCursor();
+		try {
+			getApp().setMoveMode();
+			if (type == OpenFileType.OFF) {
+				doOpenFiles(files, true, FileExtensions.OFF);
 			} else {
-				doOpenFiles(files, true);
+				for (File selected : files) {
+					File file = selected.exists() ? selected
+							: addExtension(selected, FileExtensions.GEOGEBRA);
+					if (type == OpenFileType.TEMPLATE) {
+						getApp().applyTemplate(file);
+					} else {
+						getApp().insertFile(file);
+					}
+				}
 			}
+		} finally {
+			getApp().setDefaultCursor();
+		}
+	}
 
-			fileChooser.setMultiSelectionEnabled(false);
+	private enum OpenFileType {
+		GEOGEBRA(FileExtensions.GEOGEBRA, FileExtensions.GEOGEBRA_TOOL,
+				FileExtensions.HTML, FileExtensions.HTM),
+		INSERT(FileExtensions.GEOGEBRA),
+		TEMPLATE(FileExtensions.GEOGEBRA),
+		OFF(FileExtensions.OFF),
+		ALL;
+
+		private final List<FileExtensions> extensions;
+
+		OpenFileType(FileExtensions... extensions) {
+			this.extensions = List.of(extensions);
+		}
+
+		String label(Localization loc) {
+			return switch (this) {
+			case GEOGEBRA -> GeoGebraConstants.APPLICATION_NAME + " " + loc.getMenu("Files");
+			case INSERT -> loc.getMenu("InsertFile");
+			case TEMPLATE -> loc.getMenu("ApplyTemplate");
+			case OFF -> "OFF file";
+			case ALL -> Objects.requireNonNullElse(
+					UIManager.getString("FileChooser.acceptAllFileFilterText"), "All files");
+			};
+		}
+
+		WindowsOpenFileDialog.Filter windowsFilter(Localization loc) {
+			String pattern = extensions.isEmpty() ? "*.*" : extensions.stream()
+					.map(extension -> "*." + extension).collect(Collectors.joining(";"));
+			return new WindowsOpenFileDialog.Filter(
+					label(loc) + " (" + pattern.replace(";", ", ") + ")", pattern);
 		}
 	}
 
