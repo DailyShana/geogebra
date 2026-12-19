@@ -81,6 +81,8 @@ public final class WindowsFileDialog {
 	private static final int GET_COUNT = 7; // IShellItemArray
 	private static final int GET_ITEM_AT = 8;
 
+	private static volatile File lastDirectory;
+
 	private WindowsFileDialog() {
 	}
 
@@ -104,7 +106,7 @@ public final class WindowsFileDialog {
 	 * Shows an owned file dialog on a separate COM apartment while Swing processes events.
 	 * @param owner the visible top-level window
 	 * @param title dialog title
-	 * @param directory initial folder, if any
+	 * @param directory fallback folder, if no recent folder is available
 	 * @param filename initial filename, if any
 	 * @param filters file types in display order
 	 * @return selection, or null if the native dialog is unavailable
@@ -117,7 +119,7 @@ public final class WindowsFileDialog {
 	/**
 	 * @param owner the visible top-level window
 	 * @param title dialog title
-	 * @param directory initial folder, if any
+	 * @param directory fallback folder, if no recent folder is available
 	 * @param filters file types in display order
 	 * @return selection, or null if the native dialog is unavailable
 	 */
@@ -127,7 +129,7 @@ public final class WindowsFileDialog {
 
 	/**
 	 * @param owner the visible top-level window
-	 * @param directory initial folder, if any
+	 * @param directory fallback folder, if no recent folder is available
 	 * @return selection, or null if the native dialog is unavailable
 	 */
 	public static Selection selectFolder(Window owner, File directory) {
@@ -137,7 +139,7 @@ public final class WindowsFileDialog {
 	/**
 	 * @param owner the visible top-level window
 	 * @param title dialog title
-	 * @param directory initial folder, if any
+	 * @param directory fallback folder, if no recent folder is available
 	 * @param filename initial filename, if any
 	 * @param filters file types in display order
 	 * @param options save options
@@ -211,7 +213,8 @@ public final class WindowsFileDialog {
 				if (title != null) {
 					check(dialog.call(SET_TITLE, new WString(title)));
 				}
-				setFolder(dialog, directory);
+				File recent = lastDirectory;
+				setFolder(dialog, recent != null && recent.isDirectory() ? recent : directory);
 				if (filename != null) {
 					check(dialog.call(SET_FILE_NAME, new WString(filename)));
 				}
@@ -221,7 +224,12 @@ public final class WindowsFileDialog {
 					return new Selection(new File[0], 0);
 				}
 				check(result);
-				return readSelection(dialog, ole, mode);
+				Selection selection = readSelection(dialog, ole, mode);
+				File selected = selection.firstFile();
+				if (selected != null) {
+					lastDirectory = mode == Mode.SELECT_FOLDER ? selected : selected.getParentFile();
+				}
+				return selection;
 			}
 		} finally {
 			function(ole, "CoUninitialize").invokeVoid(new Object[0]);
