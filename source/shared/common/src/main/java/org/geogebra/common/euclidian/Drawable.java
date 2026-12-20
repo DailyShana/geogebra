@@ -62,7 +62,6 @@ public abstract class Drawable extends DrawableND {
 	public static final double UI_ELEMENT_HIGHLIGHT_WIDTH = 2;
 	protected static final int HIGHLIGHT_OFFSET = 4;
 	private static final int HIGHLIGHT_DIAMETER = 8;
-	public static final int LATEX_Y_LABEL_OFFSET = 10;
 	private static final int KEYBOARD_HIGHLIGHT_EXTRA_WIDTH = 3;
 
 	private boolean forceNoFill;
@@ -403,9 +402,6 @@ public abstract class Drawable extends DrawableND {
 				roughEstimate = true;
 			}
 		}
-		if (latex && !dynamic) {
-			yLabel -= LATEX_Y_LABEL_OFFSET;
-		}
 		// make sure labelRectangle fits on screen horizontally
 		if (xLabel < 3) {
 			xLabel = 3;
@@ -557,10 +553,6 @@ public abstract class Drawable extends DrawableND {
 
 		xLabel = x;
 		yLabel = y;
-		GeoElement labelGeo = getTopLevelGeo();
-		if (LabelAppearance.isLaTeX(labelGeo, LabelAppearance.text(labelGeo, labelDesc))) {
-			yLabel -= LATEX_Y_LABEL_OFFSET;
-		}
 		return true;
 	}
 
