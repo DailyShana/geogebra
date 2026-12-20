@@ -1728,12 +1728,24 @@ public class ConsElementXMLHandler {
 			geo.labelOffsetX = Integer.parseInt(attrs.get("x"));
 			geo.labelOffsetY = Integer.parseInt(attrs.get("y"));
 			geo.setPathLabelPosition(null);
-			if (attrs.containsKey("t")) {
-				double parameter = Double.parseDouble(attrs.get("t"));
+			if (attrs.containsKey("dx") && attrs.containsKey("dy")) {
+				double dx = Double.parseDouble(attrs.get("dx"));
+				double dy = Double.parseDouble(attrs.get("dy"));
+				double t = Double.parseDouble(attrs.getOrDefault("t", "NaN"));
+				double worldX = Double.parseDouble(attrs.getOrDefault("anchorX", "NaN"));
+				double worldY = Double.parseDouble(attrs.getOrDefault("anchorY", "NaN"));
+				if (Double.isFinite(dx) && Double.isFinite(dy)
+						&& (Double.isFinite(t)
+						|| (Double.isFinite(worldX) && Double.isFinite(worldY)))) {
+					geo.setPathLabelPosition(new PathLabelPosition(t, dx, dy, worldX, worldY, false));
+				}
+			} else if (attrs.containsKey("t")) {
+				double t = Double.parseDouble(attrs.get("t"));
 				double tangent = Double.parseDouble(attrs.get("tangent"));
 				double normal = Double.parseDouble(attrs.get("normal"));
-				if (Double.isFinite(parameter) && Double.isFinite(tangent) && Double.isFinite(normal)) {
-					geo.setPathLabelPosition(new PathLabelPosition(parameter, tangent, normal));
+				if (Double.isFinite(t) && Double.isFinite(tangent) && Double.isFinite(normal)) {
+					geo.setPathLabelPosition(new PathLabelPosition(t, tangent, normal,
+							Double.NaN, Double.NaN, true));
 				}
 			}
 			return true;

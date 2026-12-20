@@ -248,6 +248,11 @@ public class DrawParametricCurve extends Drawable implements RemoveNeeded {
 		updateLabelAndTrace(labelPoint);
 	}
 
+	@Override
+	protected GShape getLabelPlacementPath() {
+		return gp == null ? null : gp.getGeneralPath();
+	}
+
 	private void updateLabelAndTrace(GPoint labelPoint) {
 		if (labelPoint != null) {
 			updateLabel(labelPoint);

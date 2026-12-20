@@ -16,15 +16,32 @@
 
 package org.geogebra.common.euclidian;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.geogebra.common.awt.GPathIterator;
 import org.geogebra.common.awt.GPoint;
+import org.geogebra.common.awt.GShape;
+import org.geogebra.common.kernel.MyPoint;
+import org.geogebra.common.kernel.Path;
+import org.geogebra.common.kernel.SegmentType;
 import org.geogebra.common.kernel.geos.GeoConic;
 import org.geogebra.common.kernel.geos.GeoConicPart;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoElement.PathLabelPosition;
+import org.geogebra.common.kernel.geos.GeoFunction;
 import org.geogebra.common.kernel.geos.GeoLine;
+import org.geogebra.common.kernel.geos.GeoLocus;
+import org.geogebra.common.kernel.geos.GeoLocusStroke;
 import org.geogebra.common.kernel.geos.GeoPoint;
+import org.geogebra.common.kernel.geos.GeoPolyLine;
+import org.geogebra.common.kernel.geos.GeoPolygon;
 import org.geogebra.common.kernel.geos.GeoRay;
 import org.geogebra.common.kernel.geos.GeoSegment;
+import org.geogebra.common.kernel.geos.GeoVector;
+import org.geogebra.common.kernel.geos.ParametricCurve;
+import org.geogebra.common.kernel.implicit.GeoImplicitCurve;
+import org.geogebra.common.kernel.kernelND.GeoPointND;
 import org.geogebra.common.kernel.matrix.Coords;
 
 /** Projects a label onto its owner's path in the 2D drawing pad. */
@@ -32,46 +49,88 @@ final class PathLabelPlacement {
 	private PathLabelPlacement() {
 	}
 
-	static PathLabelPosition project(GeoElement geo, EuclidianView view, double x, double y) {
-		Path path = forGeo(geo, view);
+	static PathLabelPosition project(GeoElement geo, EuclidianView view, double x, double y,
+			GShape renderedPath) {
+		LabelPath path = forGeo(geo, view);
 		if (path == null) {
 			return null;
 		}
-		double parameter = path.closestParameter(x, y);
-		Frame frame = path.at(parameter);
-		double dx = x - frame.x;
-		double dy = y - frame.y;
-		double length = Math.hypot(dx, dy);
-		if (length > GeoElement.MAX_LABEL_OFFSET) {
-			double scale = GeoElement.MAX_LABEL_OFFSET / length;
-			dx *= scale;
-			dy *= scale;
+		PathLabelPosition previous = geo.getPathLabelPosition();
+		Frame anchor = previous == null ? null : restore(path, previous, view);
+		double parameter = previous == null ? Double.NaN : previous.parameter();
+		if (!isNear(anchor, x, y)) {
+			parameter = path.closestParameter(x, y);
+			anchor = at(path, parameter);
+			if (!isNear(anchor, x, y) && renderedPath != null) {
+				Frame candidate = findOnRenderedPath(renderedPath, x, y);
+				if (candidate != null) {
+					parameter = path.closestParameter(candidate.x, candidate.y);
+					anchor = at(path, parameter);
+				}
+			}
 		}
-		return new PathLabelPosition(parameter, dx * frame.tx + dy * frame.ty,
-				-dx * frame.ty + dy * frame.tx);
+		if (!isNear(anchor, x, y)) {
+			return null;
+		}
+		if (path instanceof SampledPath samples && samples.storeWorldAnchor()) {
+			return new PathLabelPosition(Double.NaN, x - anchor.x, y - anchor.y,
+					view.toRealWorldCoordX(anchor.x), view.toRealWorldCoordY(anchor.y), false);
+		}
+		return new PathLabelPosition(parameter, x - anchor.x, y - anchor.y);
+	}
+
+	private static boolean isNear(Frame anchor, double x, double y) {
+		return anchor != null && Math.hypot(x - anchor.x, y - anchor.y) <= GeoElement.MAX_LABEL_OFFSET;
+	}
+
+	private static Frame at(LabelPath path, double parameter) {
+		if (!Double.isFinite(parameter)) {
+			return null;
+		}
+		Frame frame = path.at(parameter);
+		return frame != null && Double.isFinite(frame.x) && Double.isFinite(frame.y) ? frame : null;
+	}
+
+	private static Frame restore(LabelPath path, PathLabelPosition position, EuclidianView view) {
+		if (!position.hasWorldAnchor()) {
+			return at(path, position.parameter());
+		}
+		double x = view.toScreenCoordXd(position.worldX());
+		double y = view.toScreenCoordYd(position.worldY());
+		Frame frame = at(path, path.closestParameter(x, y));
+		return isNear(frame, x, y) ? frame : null;
 	}
 
 	static GPoint resolve(GeoElement geo, EuclidianView view, PathLabelPosition position) {
-		Path path = forGeo(geo, view);
-		if (path == null) {
+		LabelPath path = forGeo(geo, view);
+		Frame frame = path == null ? null : restore(path, position, view);
+		if (frame == null) {
 			return null;
 		}
-		Frame frame = path.at(position.parameter());
-		return new GPoint((int) Math.round(frame.x + frame.tx * position.tangentOffset()
-				- frame.ty * position.normalOffset()),
-				(int) Math.round(frame.y + frame.ty * position.tangentOffset()
-						+ frame.tx * position.normalOffset()));
+		double dx = position.offsetX();
+		double dy = position.offsetY();
+		if (position.legacyBasis()) {
+			dx = frame.tx * position.offsetX() - frame.ty * position.offsetY();
+			dy = frame.ty * position.offsetX() + frame.tx * position.offsetY();
+		}
+		// Narrow from double so an anchor far outside the view cannot wrap to the other side.
+		return new GPoint((int) Math.floor(frame.x + dx + 0.5),
+				(int) Math.floor(frame.y + dy + 0.5));
 	}
 
-	// A screen position and the unit tangent at the chosen path parameter.
+	// The tangent is only used to read labels saved with the previous format.
 	private record Frame(double x, double y, double tx, double ty) {
+		Frame(double x, double y) {
+			this(x, y, 1, 0);
+		}
+
 		static Frame of(double x, double y, double dx, double dy) {
 			double length = Math.hypot(dx, dy);
 			return new Frame(x, y, dx / length, dy / length);
 		}
 	}
 
-	private interface Path {
+	private interface LabelPath {
 		double closestParameter(double x, double y);
 
 		Frame at(double parameter);
@@ -81,7 +140,7 @@ final class PathLabelPlacement {
 		return forGeo(geo, view) != null;
 	}
 
-	private static Path forGeo(GeoElement geo, EuclidianView view) {
+	private static LabelPath forGeo(GeoElement geo, EuclidianView view) {
 		if (!view.isDefault2D() || !geo.isDefined()) {
 			return null;
 		}
@@ -97,16 +156,190 @@ final class PathLabelPlacement {
 						view.toScreenCoordYd(center.getY()), rx, ry);
 			}
 		}
+		if (geo instanceof GeoLocus locus && !(geo instanceof GeoLocusStroke)) {
+			return new SampledPath(locus.getPoints(), view, true);
+		}
+		if (geo instanceof GeoImplicitCurve implicit) {
+			return new SampledPath(implicit.getLocus().getPoints(), view, true);
+		}
+		if (geo instanceof GeoVector vector) {
+			GeoPointND start = vector.getStartPoint();
+			double x = start == null ? 0 : start.getInhomX();
+			double y = start == null ? 0 : start.getInhomY();
+			return screenLine(view, x, y, vector.x, vector.y, 0, 1);
+		}
+		if (geo instanceof GeoPolyLine polyLine) {
+			return polygonPath(polyLine.getPoints(), view, false);
+		}
+		if (geo instanceof GeoPolygon polygon) {
+			return polygonPath(polygon.getPoints(), view, true);
+		}
+		if (geo instanceof Path path && (geo instanceof GeoConic || (geo instanceof ParametricCurve
+				&& !(geo instanceof GeoFunction function
+								&& (function.isBooleanFunction() || function.isForceInequality()))))) {
+			return new KernelPath(geo, path, view);
+		}
 		return null;
 	}
 
-	private static Path screenLine(GeoLine line, EuclidianView view) {
+	private static LabelPath polygonPath(GeoPointND[] vertices, EuclidianView view, boolean closed) {
+		if (vertices == null || vertices.length < 2) {
+			return null;
+		}
+		List<MyPoint> points = new ArrayList<>();
+		for (GeoPointND vertex : vertices) {
+			points.add(new MyPoint(vertex.getInhomX(), vertex.getInhomY(),
+					points.isEmpty() ? SegmentType.MOVE_TO : SegmentType.LINE_TO));
+		}
+		if (closed) {
+			points.add(points.get(0).withType(SegmentType.LINE_TO));
+		}
+		return new SampledPath(points, view, false);
+	}
+
+	// The drawing path is only a source of candidates. The kernel recovers the actual parameter.
+	private static Frame findOnRenderedPath(GShape renderedPath, double px, double py) {
+		GPathIterator iterator = renderedPath.getPathIterator(null);
+		double[] coords = new double[6];
+		double x = Double.NaN;
+		double y = Double.NaN;
+		Frame closest = null;
+		double distance = GeoElement.MAX_LABEL_OFFSET;
+		while (!iterator.isDone()) {
+			int type = iterator.currentSegment(coords);
+			if (type == GPathIterator.SEG_LINETO && Double.isFinite(x) && Double.isFinite(y)) {
+				double fraction = segmentFraction(x, y, coords[0], coords[1], px, py);
+				Frame candidate = new Frame(x + fraction * (coords[0] - x),
+						y + fraction * (coords[1] - y));
+				double candidateDistance = Math.hypot(px - candidate.x, py - candidate.y);
+				if (candidateDistance <= distance) {
+					closest = candidate;
+					distance = candidateDistance;
+				}
+			}
+			if (type == GPathIterator.SEG_MOVETO || type == GPathIterator.SEG_LINETO) {
+				x = coords[0];
+				y = coords[1];
+			} else {
+				x = Double.NaN;
+				y = Double.NaN;
+			}
+			iterator.next();
+		}
+		return closest;
+	}
+
+	private static double segmentFraction(double x, double y, double endX, double endY,
+			double px, double py) {
+		double dx = endX - x;
+		double dy = endY - y;
+		double length = Math.hypot(dx, dy);
+		if (length == 0) {
+			return 0;
+		}
+		double fraction = ((px - x) * (dx / length) + (py - y) * (dy / length)) / length;
+		return Math.max(0, Math.min(1, fraction));
+	}
+
+	private record KernelPath(GeoElement geo, Path path, EuclidianView view) implements LabelPath {
+		@Override
+		public double closestParameter(double x, double y) {
+			GeoPoint point = new GeoPoint(geo.getConstruction(), true);
+			point.setCoords(view.toRealWorldCoordX(x), view.toRealWorldCoordY(y), 1);
+			// A ray or curve with multiple branches can use the previous parameter as a seed.
+			if (geo.getPathLabelPosition() != null) {
+				point.getPathParameter().t = geo.getPathLabelPosition().parameter();
+			}
+			path.pointChanged(point);
+			return point.getPathParameter().t;
+		}
+
+		@Override
+		public Frame at(double t) {
+			if (geo instanceof ParametricCurve curve) {
+				if (t < curve.getMinParameter() || t > curve.getMaxParameter()) {
+					return null;
+				}
+				double[] coords = new double[2];
+				curve.evaluateCurve(t, coords);
+				return new Frame(view.toScreenCoordXd(coords[0]), view.toScreenCoordYd(coords[1]));
+			}
+			GeoPoint point = new GeoPoint(geo.getConstruction(), true);
+			// Use the stored parameter independently of the kernel's point dragging mode.
+			point.setUndefined();
+			point.getPathParameter().t = t;
+			if (geo instanceof GeoConic conic) {
+				point.getPathParameter().setPathType(conic.getType());
+			}
+			path.pathChanged(point);
+			point.updateCoords();
+			return new Frame(view.toScreenCoordXd(point.getInhomX()),
+					view.toScreenCoordYd(point.getInhomY()));
+		}
+	}
+
+	// Sample indices are temporary. Only the resulting world coordinate is persisted.
+	private record SampledPath(List<MyPoint> points, EuclidianView view, boolean storeWorldAnchor) implements LabelPath {
+		@Override
+		public double closestParameter(double px, double py) {
+			double best = Double.POSITIVE_INFINITY;
+			double t = Double.NaN;
+			Frame start = null;
+			for (int i = 0; i < points.size(); i++) {
+				MyPoint point = points.get(i);
+				Frame end = screen(point);
+				double fraction = 1;
+				double x = end.x;
+				double y = end.y;
+				if (start != null && point.getLineTo()) {
+					fraction = segmentFraction(start.x, start.y, end.x, end.y, px, py);
+					x = start.x + fraction * (end.x - start.x);
+					y = start.y + fraction * (end.y - start.y);
+				}
+				double distance = Math.hypot(px - x, py - y);
+				if (distance < best) {
+					best = distance;
+					t = i - 1 + fraction;
+				}
+				start = end;
+			}
+			return t;
+		}
+
+		@Override
+		public Frame at(double t) {
+			int index = (int) Math.floor(t);
+			if (index < 0 || index >= points.size()) {
+				return null;
+			}
+			Frame start = screen(points.get(index));
+			double fraction = t - index;
+			if (fraction == 0) {
+				return start;
+			}
+			if (index + 1 >= points.size() || !points.get(index + 1).getLineTo()) {
+				return null;
+			}
+			Frame end = screen(points.get(index + 1));
+			return new Frame(start.x + fraction * (end.x - start.x),
+					start.y + fraction * (end.y - start.y));
+		}
+
+		private Frame screen(MyPoint point) {
+			return new Frame(view.toScreenCoordXd(point.x), view.toScreenCoordYd(point.y));
+		}
+	}
+
+	private static LabelPath screenLine(GeoLine line, EuclidianView view) {
 		GeoPoint start = line.getStartPoint();
 		GeoPoint end = line.getEndPoint();
 		double norm = Math.hypot(line.x, line.y);
 		boolean segment = line instanceof GeoSegment;
 		double dx = line.y / norm;
 		double dy = -line.x / norm;
+		if (segment && (start == null || end == null)) {
+			return null;
+		}
 		if (segment || (!(line instanceof GeoRay) && start != null && end != null)) {
 			dx = end.getInhomX() - start.getInhomX();
 			dy = end.getInhomY() - start.getInhomY();
@@ -121,6 +354,13 @@ final class PathLabelPlacement {
 		}
 		double x = start == null ? -line.z / norm * (line.x / norm) : start.getInhomX();
 		double y = start == null ? -line.z / norm * (line.y / norm) : start.getInhomY();
+		return screenLine(view, x, y, dx, dy,
+				segment || line instanceof GeoRay ? 0 : Double.NEGATIVE_INFINITY,
+				segment ? 1 : Double.POSITIVE_INFINITY);
+	}
+
+	private static LabelPath screenLine(EuclidianView view, double x, double y,
+			double dx, double dy, double min, double max) {
 		double screenX = view.toScreenCoordXd(x);
 		double screenY = view.toScreenCoordYd(y);
 		double screenDx = dx * view.getXscale();
@@ -130,13 +370,11 @@ final class PathLabelPlacement {
 				|| !Double.isFinite(length) || length == 0) {
 			return null;
 		}
-		return new ScreenLine(screenX, screenY, screenDx, screenDy, length,
-				segment || line instanceof GeoRay ? 0 : Double.NEGATIVE_INFINITY,
-				segment ? 1 : Double.POSITIVE_INFINITY);
+		return new ScreenLine(screenX, screenY, screenDx, screenDy, length, min, max);
 	}
 
 	private record ScreenLine(double x, double y, double dx, double dy, double length,
-			double min, double max) implements Path {
+			double min, double max) implements LabelPath {
 		@Override
 		public double closestParameter(double px, double py) {
 			double parameter = ((px - x) * (dx / length) + (py - y) * (dy / length)) / length;
@@ -150,7 +388,7 @@ final class PathLabelPlacement {
 		}
 	}
 
-	private record ScreenCircle(double x, double y, double rx, double ry) implements Path {
+	private record ScreenCircle(double x, double y, double rx, double ry) implements LabelPath {
 		@Override
 		public double closestParameter(double px, double py) {
 			double dx = px - x;

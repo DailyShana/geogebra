@@ -219,8 +219,18 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 	/** offset for label in EV */
 	public int labelOffsetY = 0;
 
-	/** Position along the path, with tangent and normal offsets in screen pixels. */
-	public record PathLabelPosition(double parameter, double tangentOffset, double normalOffset) {
+	/** Path parameter or world anchor, with offsets in screen pixels. */
+	public record PathLabelPosition(double parameter, double offsetX, double offsetY,
+			double worldX, double worldY, boolean legacyBasis) {
+		/** Creates a position with a stable path parameter. */
+		public PathLabelPosition(double parameter, double offsetX, double offsetY) {
+			this(parameter, offsetX, offsetY, Double.NaN, Double.NaN, false);
+		}
+
+		/** @return whether the anchor is stored in world coordinates */
+		public boolean hasWorldAnchor() {
+			return Double.isFinite(worldX) && Double.isFinite(worldY);
+		}
 	}
 
 	private PathLabelPosition pathLabelPosition;

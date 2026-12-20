@@ -547,10 +547,15 @@ public abstract class Drawable extends DrawableND {
 
 	/** Moves the label's anchor to the requested point within the path's allowed area. */
 	void moveLabelAlongPath(int x, int y) {
-		PathLabelPosition position = PathLabelPlacement.project(geo, view, x, y);
+		PathLabelPosition position = PathLabelPlacement.project(geo, view, x, y, getLabelPlacementPath());
 		if (position != null) {
 			geo.setPathLabelPosition(position);
 		}
+	}
+
+	/** @return a plotted outline to use when selecting a point along the path */
+	protected @Nullable GShape getLabelPlacementPath() {
+		return null;
 	}
 
 	/** @return the equivalent positional offsets for readers that use the legacy format */
@@ -583,7 +588,7 @@ public abstract class Drawable extends DrawableND {
 		if (applyPathLabelPosition()) {
 			return true;
 		}
-		if (geo.labelOffsetX == 0 && geo.labelOffsetY == 0) {
+		if (geo.getPathLabelPosition() != null || (geo.labelOffsetX == 0 && geo.labelOffsetY == 0)) {
 			return false;
 		}
 
@@ -632,9 +637,10 @@ public abstract class Drawable extends DrawableND {
 		if (applyPathLabelPosition()) {
 			return;
 		}
-		// MAKE SURE LABEL STAYS ON SCREEN
-		xLabel += geo.labelOffsetX;
-		yLabel += geo.labelOffsetY;
+		if (geo.getPathLabelPosition() == null) {
+			xLabel += geo.labelOffsetX;
+			yLabel += geo.labelOffsetY;
+		}
 
 		// change xLabel and yLabel so that label stays on screen
 		ensureLabelDrawsOnScreen(Xmultiplier, Ymultiplier, font);

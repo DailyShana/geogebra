@@ -22,8 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.geogebra.common.awt.GPoint;
+import org.geogebra.common.kernel.MyPoint;
+import org.geogebra.common.kernel.SegmentType;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoElement.PathLabelPosition;
+import org.geogebra.common.kernel.geos.GeoLocus;
+import org.geogebra.common.kernel.geos.GeoPoint;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -56,7 +60,7 @@ class PathLabelPlacementTest extends BaseEuclidianControllerTest {
 		assertEquals(y, drawable.yLabel);
 
 		String xml = getApp().getXML();
-		assertTrue(xml.contains("tangent=\""));
+		assertTrue(xml.contains("dx=\""));
 		assertTrue(Math.abs(drawable.getLegacyLabelOffset().x) > 80);
 		getApp().setXML(xml, true);
 		GeoElement loaded = lookup("s");
@@ -73,13 +77,15 @@ class PathLabelPlacementTest extends BaseEuclidianControllerTest {
 	@Test
 	void rayAndSegmentIncludeTheAreaAroundTheirEndpoints() {
 		GeoElement ray = add("r = Ray((3,-3), (5,-3))");
-		PathLabelPosition position = PathLabelPlacement.project(ray, view, 40, 100);
+		PathLabelPosition position = PathLabelPlacement.project(ray, view, 100, 130, null);
 		assertEquals(0, position.parameter());
 		GPoint result = PathLabelPlacement.resolve(ray, view, position);
-		assertEquals(GeoElement.MAX_LABEL_OFFSET, Math.hypot(result.x - 150, result.y - 150), 1);
+		assertEquals(100, result.x);
+		assertEquals(130, result.y);
+		assertNull(PathLabelPlacement.project(ray, view, 40, 100, null));
 
 		GeoElement segment = add("s = Segment((1,-3), (5,-3))");
-		position = PathLabelPlacement.project(segment, view, 270, 135);
+		position = PathLabelPlacement.project(segment, view, 270, 135, null);
 		assertEquals(1, position.parameter());
 		result = PathLabelPlacement.resolve(segment, view, position);
 		assertEquals(270, result.x);
@@ -94,12 +100,78 @@ class PathLabelPlacementTest extends BaseEuclidianControllerTest {
 		GeoElement circle = add("c: (x-4)^2 + (y+5)^2 = 4");
 		// Screen ellipse has center (240, 150) and semiaxes (120, 60).
 		// The closest point to (300, 150) is above or below the major axis.
-		PathLabelPosition position = PathLabelPlacement.project(circle, view, 300, 150);
+		PathLabelPosition position = PathLabelPlacement.project(circle, view, 300, 150, null);
 		assertEquals(2.0 / 3, Math.cos(position.parameter()), 0.001);
-		assertEquals(0, position.tangentOffset(), 0.001);
+		assertTrue(Math.hypot(position.offsetX(), position.offsetY()) < 80);
 		GPoint result = PathLabelPlacement.resolve(circle, view, position);
 		assertEquals(300, result.x);
 		assertEquals(150, result.y);
+	}
+
+	@Test
+	void offsetsDoNotRotateWithTheObject() {
+		add("A = (2, -2)");
+		GeoPoint end = add("B = (6, -2)");
+		GeoElement segment = add("s = Segment(A, B)");
+		PathLabelPosition position = PathLabelPlacement.project(segment, view, 200, 80, null);
+		assertEquals(-20, position.offsetY());
+
+		end.setCoords(2, -6, 1);
+		end.updateCascade();
+		GPoint moved = PathLabelPlacement.resolve(segment, view, position);
+		assertEquals(100, moved.x);
+		assertEquals(180, moved.y);
+	}
+
+	@Test
+	void tangentAndNormalOffsetsCanStillBeRead() {
+		GeoElement line = add("g: x = 2");
+		line.setLabelOffset(1, 1);
+		String xml = getApp().getXML().replace("<labelOffset x=\"1\" y=\"1\"",
+				"<labelOffset x=\"1\" y=\"1\" t=\"-3\" tangent=\"10\" normal=\"20\"");
+		getApp().setXML(xml, true);
+		GeoElement loaded = lookup("g");
+		PathLabelPosition position = loaded.getPathLabelPosition();
+		assertTrue(position.legacyBasis());
+		GPoint result = PathLabelPlacement.resolve(loaded, view, position);
+		assertEquals(120, result.x);
+		assertEquals(140, result.y);
+	}
+
+	@Test
+	void supportsArcEndpointAndFunctionGraph() {
+		GeoElement arc = add("a = CircularArc((4,-6), (6,-6), (4,-4))");
+		PathLabelPosition end = PathLabelPlacement.project(arc, view, 195, 188, null);
+		assertNotNull(end);
+		assertEquals(1, end.parameter(), 0.001);
+		GPoint result = PathLabelPlacement.resolve(arc, view, end);
+		assertEquals(195, result.x);
+		assertEquals(188, result.y);
+
+		GeoElement function = add("f(x) = x - 7");
+		PathLabelPosition position = PathLabelPlacement.project(function, view, 150, 185, null);
+		assertNotNull(position);
+		result = PathLabelPlacement.resolve(function, view, position);
+		assertEquals(150, result.x);
+		assertEquals(185, result.y);
+	}
+
+	@Test
+	void resampledLocusUsesWorldPositionAndSkipsGaps() {
+		GeoLocus locus = new GeoLocus(getApp().getKernel().getConstruction());
+		locus.insertPoint(1, -2, SegmentType.MOVE_TO);
+		locus.insertPoint(3, -2, SegmentType.LINE_TO);
+		locus.insertPoint(9, -2, SegmentType.MOVE_TO);
+		locus.insertPoint(11, -2, SegmentType.LINE_TO);
+		locus.setDefined(true);
+		assertNull(PathLabelPlacement.project(locus, view, 300, 105, null));
+		PathLabelPosition position = PathLabelPlacement.project(locus, view, 100, 110, null);
+		assertTrue(position.hasWorldAnchor());
+		assertEquals(2, position.worldX(), 0.001);
+		locus.getPoints().add(1, new MyPoint(1.5, -2, SegmentType.LINE_TO));
+		GPoint result = PathLabelPlacement.resolve(locus, view, position);
+		assertEquals(100, result.x);
+		assertEquals(110, result.y);
 	}
 
 	@Test
@@ -112,7 +184,7 @@ class PathLabelPlacementTest extends BaseEuclidianControllerTest {
 		assertEquals(20, loaded.labelOffsetX);
 		assertEquals(-12, loaded.labelOffsetY);
 
-		PathLabelPosition position = PathLabelPlacement.project(loaded, view, 390, 130);
+		PathLabelPosition position = PathLabelPlacement.project(loaded, view, 390, 130, null);
 		GPoint result = PathLabelPlacement.resolve(loaded, view, position);
 		assertEquals(390, result.x);
 		assertEquals(130, result.y);

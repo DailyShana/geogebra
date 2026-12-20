@@ -224,9 +224,16 @@ public class XMLBuilder {
 		if (position != null || x != 0 || y != 0) {
 			sb.startTag("labelOffset").attr("x", x).attr("y", y);
 			if (position != null) {
-				sb.attr("t", position.parameter());
-				sb.attr("tangent", position.tangentOffset());
-				sb.attr("normal", position.normalOffset());
+				if (position.hasWorldAnchor()) {
+					sb.attr("anchorX", position.worldX()).attr("anchorY", position.worldY());
+				} else {
+					sb.attr("t", position.parameter());
+				}
+				if (position.legacyBasis()) {
+					sb.attr("tangent", position.offsetX()).attr("normal", position.offsetY());
+				} else {
+					sb.attr("dx", position.offsetX()).attr("dy", position.offsetY());
+				}
 			}
 			sb.endTag();
 		}
