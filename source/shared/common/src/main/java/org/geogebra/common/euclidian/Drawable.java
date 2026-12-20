@@ -101,6 +101,7 @@ public abstract class Drawable extends DrawableND {
 	public String labelDesc;
 
 	private GPoint legacyLabelOffset;
+	private PathLabelPosition defaultPathLabelPosition;
 
 	private String oldLabelDesc;
 	private boolean labelHasIndex = false;
@@ -566,14 +567,27 @@ public abstract class Drawable extends DrawableND {
 	private boolean applyPathLabelPosition() {
 		PathLabelPosition position = geo.getPathLabelPosition();
 		legacyLabelOffset = null;
-		if (position == null) {
-			return false;
+		boolean automatic = position == null;
+		if (automatic) {
+			if (geo != getTopLevelGeo() || geo.labelOffsetX != 0 || geo.labelOffsetY != 0) {
+				return false;
+			}
+			if (defaultPathLabelPosition == null) {
+				defaultPathLabelPosition =
+						PathLabelPlacement.defaultPosition(geo, view, xLabel, yLabel, getLabelPlacementPath());
+			}
+			position = defaultPathLabelPosition;
+			if (position == null) {
+				return false;
+			}
 		}
 		GPoint anchor = PathLabelPlacement.resolve(geo, view, position);
 		if (anchor == null) {
 			return false;
 		}
-		legacyLabelOffset = new GPoint(anchor.x - xLabel, anchor.y - yLabel);
+		if (!automatic) {
+			legacyLabelOffset = new GPoint(anchor.x - xLabel, anchor.y - yLabel);
+		}
 		xLabel = anchor.x;
 		yLabel = anchor.y;
 		return true;

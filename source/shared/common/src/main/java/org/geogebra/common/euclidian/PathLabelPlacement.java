@@ -56,31 +56,52 @@ final class PathLabelPlacement {
 			return null;
 		}
 		PathLabelPosition previous = geo.getPathLabelPosition();
-		Frame anchor = previous == null ? null : restore(path, previous, view);
+		Frame previousAnchor = previous == null ? null : restore(path, previous, view);
+		Frame anchor = previousAnchor;
 		double parameter = previous == null ? Double.NaN : previous.parameter();
 		if (!isNear(anchor, x, y)) {
-			parameter = path.closestParameter(x, y);
-			anchor = at(path, parameter);
-			if (!isNear(anchor, x, y) && renderedPath != null) {
-				Frame candidate = findOnRenderedPath(renderedPath, x, y);
-				if (candidate != null) {
-					parameter = path.closestParameter(candidate.x, candidate.y);
-					anchor = at(path, parameter);
+			double candidateParameter = path.closestParameter(x, y);
+			Frame candidate = at(path, candidateParameter);
+			if (!isNear(candidate, x, y) && renderedPath != null) {
+				Frame plotted = findOnRenderedPath(renderedPath, x, y);
+				if (plotted != null) {
+					double plottedParameter = path.closestParameter(plotted.x, plotted.y);
+					Frame plottedAnchor = at(path, plottedParameter);
+					if (distance(plottedAnchor, x, y) < distance(candidate, x, y)) {
+						candidate = plottedAnchor;
+						candidateParameter = plottedParameter;
+					}
 				}
 			}
+			if (distance(candidate, x, y) < distance(previousAnchor, x, y)) {
+				anchor = candidate;
+				parameter = candidateParameter;
+			}
 		}
-		if (!isNear(anchor, x, y)) {
+		if (anchor == null) {
 			return null;
 		}
+		double dx = x - anchor.x;
+		double dy = y - anchor.y;
+		double distance = Math.hypot(dx, dy);
+		if (distance > GeoElement.MAX_LABEL_OFFSET) {
+			double scale = GeoElement.MAX_LABEL_OFFSET / distance;
+			dx *= scale;
+			dy *= scale;
+		}
 		if (path instanceof SampledPath samples && samples.storeWorldAnchor()) {
-			return new PathLabelPosition(Double.NaN, x - anchor.x, y - anchor.y,
+			return new PathLabelPosition(Double.NaN, dx, dy,
 					view.toRealWorldCoordX(anchor.x), view.toRealWorldCoordY(anchor.y), false);
 		}
-		return new PathLabelPosition(parameter, x - anchor.x, y - anchor.y);
+		return new PathLabelPosition(parameter, dx, dy);
 	}
 
 	private static boolean isNear(Frame anchor, double x, double y) {
-		return anchor != null && Math.hypot(x - anchor.x, y - anchor.y) <= GeoElement.MAX_LABEL_OFFSET;
+		return distance(anchor, x, y) <= GeoElement.MAX_LABEL_OFFSET;
+	}
+
+	private static double distance(Frame anchor, double x, double y) {
+		return anchor == null ? Double.POSITIVE_INFINITY : Math.hypot(x - anchor.x, y - anchor.y);
 	}
 
 	private static Frame at(LabelPath path, double parameter) {
@@ -138,6 +159,58 @@ final class PathLabelPlacement {
 
 	static boolean supports(GeoElement geo, EuclidianView view) {
 		return forGeo(geo, view) != null;
+	}
+
+	/**
+	 * Picks a parameter on the first visible portion of an unbounded path.
+	 * The drawable keeps this parameter as the view moves.
+	 */
+	static PathLabelPosition defaultPosition(GeoElement geo, EuclidianView view,
+			double fallbackX, double fallbackY, GShape renderedPath) {
+		if (!hasUnboundedDomain(geo)) {
+			return null;
+		}
+
+		LabelPath path = forGeo(geo, view);
+		if (path == null) {
+			return null;
+		}
+		double x = view.getWidth() / 2.0;
+		double y = view.getHeight() / 2.0;
+		Frame plotted = renderedPath == null ? null : findOnRenderedPath(renderedPath, x, y);
+		double parameter = plotted == null ? path.closestParameter(x, y)
+				: path.closestParameter(plotted.x, plotted.y);
+		Frame anchor = at(path, parameter);
+		if (!isOnScreen(anchor, view)) {
+			parameter = path.closestParameter(fallbackX, fallbackY);
+			anchor = at(path, parameter);
+		}
+		if (!isOnScreen(anchor, view)) {
+			return null;
+		}
+		// Leave room for the glyph in the initial view, then keep the pixel offsets fixed.
+		int dx = anchor.x > view.getWidth() - 24 ? -16 : 6;
+		int dy = anchor.y < 24 ? 20 : -8;
+		return new PathLabelPosition(parameter, dx, dy);
+	}
+
+	private static boolean hasUnboundedDomain(GeoElement geo) {
+		if (geo instanceof GeoLine) {
+			return !(geo instanceof GeoSegment) && !(geo instanceof GeoRay);
+		}
+		if (geo instanceof GeoFunction function) {
+			// GeoFunction's Path bounds denote the visible interval, not its domain.
+			return !function.isBooleanFunction() && !function.isForceInequality()
+					&& (!function.hasInterval() || Double.isInfinite(function.getIntervalMin())
+					|| Double.isInfinite(function.getIntervalMax()));
+		}
+		return geo instanceof ParametricCurve curve && (Double.isInfinite(curve.getMinParameter())
+				|| Double.isInfinite(curve.getMaxParameter()));
+	}
+
+	private static boolean isOnScreen(Frame anchor, EuclidianView view) {
+		return anchor != null && anchor.x >= 0 && anchor.x < view.getWidth()
+				&& anchor.y >= 0 && anchor.y < view.getHeight();
 	}
 
 	private static LabelPath forGeo(GeoElement geo, EuclidianView view) {
@@ -204,7 +277,7 @@ final class PathLabelPlacement {
 		double x = Double.NaN;
 		double y = Double.NaN;
 		Frame closest = null;
-		double distance = GeoElement.MAX_LABEL_OFFSET;
+		double distance = Double.POSITIVE_INFINITY;
 		while (!iterator.isDone()) {
 			int type = iterator.currentSegment(coords);
 			if (type == GPathIterator.SEG_LINETO && Double.isFinite(x) && Double.isFinite(y)) {
@@ -257,7 +330,7 @@ final class PathLabelPlacement {
 		@Override
 		public Frame at(double t) {
 			if (geo instanceof ParametricCurve curve) {
-				if (t < curve.getMinParameter() || t > curve.getMaxParameter()) {
+				if (outsideDomain(curve, t)) {
 					return null;
 				}
 				double[] coords = new double[2];
@@ -276,6 +349,14 @@ final class PathLabelPlacement {
 			return new Frame(view.toScreenCoordXd(point.getInhomX()),
 					view.toScreenCoordYd(point.getInhomY()));
 		}
+	}
+
+	private static boolean outsideDomain(ParametricCurve curve, double t) {
+		if (curve instanceof GeoFunction function) {
+			return function.hasInterval()
+					&& (t < function.getIntervalMin() || t > function.getIntervalMax());
+		}
+		return t < curve.getMinParameter() || t > curve.getMaxParameter();
 	}
 
 	// Sample indices are temporary. Only the resulting world coordinate is persisted.

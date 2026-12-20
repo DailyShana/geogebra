@@ -82,7 +82,9 @@ class PathLabelPlacementTest extends BaseEuclidianControllerTest {
 		GPoint result = PathLabelPlacement.resolve(ray, view, position);
 		assertEquals(100, result.x);
 		assertEquals(130, result.y);
-		assertNull(PathLabelPlacement.project(ray, view, 40, 100, null));
+		PathLabelPosition clamped = PathLabelPlacement.project(ray, view, 40, 100, null);
+		assertEquals(0, clamped.parameter());
+		assertEquals(80, Math.hypot(clamped.offsetX(), clamped.offsetY()), 0.001);
 
 		GeoElement segment = add("s = Segment((1,-3), (5,-3))");
 		position = PathLabelPlacement.project(segment, view, 270, 135, null);
@@ -90,6 +92,65 @@ class PathLabelPlacementTest extends BaseEuclidianControllerTest {
 		result = PathLabelPlacement.resolve(segment, view, position);
 		assertEquals(270, result.x);
 		assertEquals(135, result.y);
+	}
+
+	@Test
+	void labelFollowsTheRadiusBoundaryWhileTheMouseStaysOutside() {
+		GeoElement ray = add("r = Ray((3,-3), (5,-3))");
+		ray.setLabelVisible(true);
+		Drawable drawable = getDrawableForPath(ray);
+		drawable.moveLabelAlongPath(40, 150);
+		drawable.update();
+		assertEquals(70, drawable.xLabel);
+		assertEquals(150, drawable.yLabel);
+
+		drawable.moveLabelAlongPath(150, 30);
+		drawable.update();
+		assertEquals(150, drawable.xLabel);
+		assertEquals(70, drawable.yLabel);
+
+		drawable.moveLabelAlongPath(250, 30);
+		drawable.update();
+		assertEquals(250, drawable.xLabel);
+		assertEquals(70, drawable.yLabel);
+	}
+
+	@Test
+	void defaultLineAndFunctionLabelsFollowPanning() {
+		GeoElement line = add("g: y = -2");
+		GeoElement function = add("f(x) = sin(x) - 4");
+		line.setLabelVisible(true);
+		function.setLabelVisible(true);
+		Drawable lineDrawable = getDrawableForPath(line);
+		Drawable functionDrawable = getDrawableForPath(function);
+		lineDrawable.update();
+		functionDrawable.update();
+		int lineX = lineDrawable.xLabel;
+		int lineY = lineDrawable.yLabel;
+		int functionX = functionDrawable.xLabel;
+		int functionY = functionDrawable.yLabel;
+		assertTrue(lineX > 30 && lineX < view.getWidth() - 30);
+		assertTrue(functionX > 30 && functionX < view.getWidth() - 30);
+
+		view.setCoordSystem(70, 31, 50, 50);
+		lineDrawable.update();
+		functionDrawable.update();
+		assertEquals(lineX + 70, lineDrawable.xLabel);
+		assertEquals(lineY + 31, lineDrawable.yLabel);
+		assertEquals(functionX + 70, functionDrawable.xLabel);
+		assertEquals(functionY + 31, functionDrawable.yLabel);
+
+		view.setCoordSystem(0, 0, 50, 50);
+		lineDrawable.update();
+		functionDrawable.update();
+		assertEquals(lineX, lineDrawable.xLabel);
+		assertEquals(functionX, functionDrawable.xLabel);
+		assertNull(line.getPathLabelPosition());
+		assertNull(function.getPathLabelPosition());
+	}
+
+	private Drawable getDrawableForPath(GeoElement geo) {
+		return (Drawable) view.getDrawableFor(geo);
 	}
 
 	@Test
@@ -164,7 +225,9 @@ class PathLabelPlacementTest extends BaseEuclidianControllerTest {
 		locus.insertPoint(9, -2, SegmentType.MOVE_TO);
 		locus.insertPoint(11, -2, SegmentType.LINE_TO);
 		locus.setDefined(true);
-		assertNull(PathLabelPlacement.project(locus, view, 300, 105, null));
+		PathLabelPosition gap = PathLabelPlacement.project(locus, view, 300, 105, null);
+		assertEquals(3, gap.worldX(), 0.001);
+		assertEquals(80, Math.hypot(gap.offsetX(), gap.offsetY()), 0.001);
 		PathLabelPosition position = PathLabelPlacement.project(locus, view, 100, 110, null);
 		assertTrue(position.hasWorldAnchor());
 		assertEquals(2, position.worldX(), 0.001);
