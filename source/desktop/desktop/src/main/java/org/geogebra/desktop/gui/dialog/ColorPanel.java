@@ -107,7 +107,7 @@ class ColorPanel extends JPanel
 		this.propertiesPanelD = propertiesPanelD;
 		model = new ColorObjectModel(this.propertiesPanelD.app);
 		model.setListener(this);
-		previewPanel = new PreviewPanel();
+		previewPanel = new PreviewPanel(propertiesPanelD.app.getGUIFontSize());
 		previewLabel = new JLabel();
 		currentColorLabel = new JLabel();
 		automatic = new JCheckBox();
@@ -186,15 +186,14 @@ class ColorPanel extends JPanel
 	 * pixel border is drawn around the transparent interior.
 	 *
 	 */
-	private final class PreviewPanel extends JPanel {
+	static final class PreviewPanel extends JPanel {
 
 		private static final long serialVersionUID = 1L;
 
 		private Color alphaFillColor;
 
-		private PreviewPanel() {
-			setPreferredSize(
-					new Dimension(80, ColorPanel.this.propertiesPanelD.app.getGUIFontSize() + 16));
+		PreviewPanel(int fontSize) {
+			setPreferredSize(new Dimension(80, fontSize + 16));
 			setMaximumSize(this.getPreferredSize());
 			this.setBorder(BorderFactory.createEmptyBorder());
 			this.setBackground(null);
@@ -207,7 +206,7 @@ class ColorPanel extends JPanel
 		 * @param color color
 		 * @param alpha opacity between 0 and 1
 		 */
-		private void setPreview(Color color, double alpha) {
+		void setPreview(Color color, double alpha) {
 			if (color == null) {
 				alphaFillColor = getBackground();
 				setForeground(getBackground());

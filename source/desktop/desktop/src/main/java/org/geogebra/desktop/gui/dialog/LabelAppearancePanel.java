@@ -28,7 +28,6 @@ import java.util.function.Function;
 
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JColorChooser;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -36,10 +35,10 @@ import javax.swing.JPanel;
 import org.geogebra.common.awt.GColor;
 import org.geogebra.common.gui.SetLabels;
 import org.geogebra.common.gui.UpdateFonts;
+import org.geogebra.common.gui.dialog.options.model.ColorObjectModel;
 import org.geogebra.common.kernel.geos.GProperty;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.LabelAppearance;
-import org.geogebra.common.util.StringUtil;
 import org.geogebra.desktop.awt.GColorD;
 import org.geogebra.desktop.gui.color.GeoGebraColorChooser;
 import org.geogebra.desktop.gui.properties.UpdateablePropertiesPanel;
@@ -55,11 +54,14 @@ final class LabelAppearancePanel extends JPanel
 	private final AppD app;
 	private final JComboBox<String> latex = new JComboBox<>();
 	private final JComboBox<String> size = new JComboBox<>();
-	private final JButton color = new JButton();
+	private final GeoGebraColorChooser colorChooser;
 	private final JButton followColor = new JButton();
 	private final JLabel latexLabel = new JLabel();
 	private final JLabel sizeLabel = new JLabel();
 	private final JLabel colorLabel = new JLabel();
+	private final JLabel previewLabel = new JLabel();
+	private final ColorPanel.PreviewPanel colorPreview;
+	private final JLabel colorValue = new JLabel();
 	private final JLabel selectionInfo = new JLabel();
 	private final List<GeoElement> selection = new ArrayList<>();
 	private boolean updating;
@@ -67,14 +69,20 @@ final class LabelAppearancePanel extends JPanel
 
 	LabelAppearancePanel(AppD app) {
 		this.app = app;
+		colorChooser = new GeoGebraColorChooser(app);
+		colorPreview = new ColorPanel.PreviewPanel(app.getGUIFontSize());
+		JPanel palette = colorChooser.getChooserPanels()[0];
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		add(row(latexLabel, latex));
 		add(row(sizeLabel, size));
-		add(row(colorLabel, color, followColor));
+		add(row(colorLabel, followColor));
+		add(row(palette));
+		add(row(previewLabel, colorPreview, colorValue));
 		add(row(selectionInfo));
 		latexLabel.setLabelFor(latex);
 		sizeLabel.setLabelFor(size);
-		colorLabel.setLabelFor(color);
+		colorLabel.setLabelFor(palette);
+		previewLabel.setLabelFor(colorPreview);
 		size.setEditable(true);
 		latex.addActionListener(event -> {
 			int index = latex.getSelectedIndex();
@@ -87,7 +95,13 @@ final class LabelAppearancePanel extends JPanel
 				applySize(item);
 			}
 		});
-		color.addActionListener(event -> chooseColor());
+		colorChooser.getSelectionModel().addChangeListener(event -> {
+			if (!updating && !selection.isEmpty() && !colorChooser.isNullSelection()) {
+				Color chosen = colorChooser.getColor();
+				apply(GeoElement::getLabelColorOverride, GeoElement::setLabelColorOverride,
+						GColorD.newColor(chosen));
+			}
+		});
 		followColor.addActionListener(event ->
 				apply(GeoElement::getLabelColorOverride, GeoElement::setLabelColorOverride, null));
 		setLabels();
@@ -138,9 +152,14 @@ final class LabelAppearancePanel extends JPanel
 					? sizeText(first.getLabelFontSize()) : menu("LabelAppearance.Mixed"));
 			boolean sameColor = allEqual(GeoElement::getLabelColorOverride);
 			GColor customColor = first.getLabelColorOverride();
-			color.setText(!sameColor ? menu("LabelAppearance.Mixed")
-					: customColor == null ? menu("ChooseColor")
-							: StringUtil.toHtmlColor(customColor));
+			colorChooser.setColor(sameColor && customColor != null
+					? GColorD.getAwtColor(customColor) : null);
+			GColor effectiveColor = allEqual(GeoElement::getLabelColor)
+					? first.getLabelColor() : null;
+			colorPreview.setPreview(GColorD.getAwtColor(effectiveColor),
+					effectiveColor == null ? 1 : effectiveColor.getAlpha() / 255.0);
+			colorValue.setText(effectiveColor == null ? ""
+					: ColorObjectModel.getColorAsString(app, effectiveColor));
 			followColor.setEnabled(!sameColor || customColor != null);
 			selectionInfo.setText(app.getLocalization().getPlain("LabelAppearance.Selection",
 					Integer.toString(selection.size()), Integer.toString(selectionSize)));
@@ -172,21 +191,6 @@ final class LabelAppearancePanel extends JPanel
 			return;
 		}
 		apply(GeoElement::getLabelFontSize, GeoElement::setLabelFontSize, value);
-	}
-
-	private void chooseColor() {
-		if (selection.isEmpty()) {
-			return;
-		}
-		GeoGebraColorChooser chooser = new GeoGebraColorChooser(app);
-		chooser.setColor(GColorD.getAwtColor(selection.get(0).getLabelColor()));
-		JColorChooser.createDialog(this, menu("ChooseColor"), true, chooser, event -> {
-			Color chosen = chooser.getColor();
-			if (chosen != null) {
-				apply(GeoElement::getLabelColorOverride, GeoElement::setLabelColorOverride,
-						GColorD.newColor(chosen));
-			}
-		}, null).setVisible(true);
 	}
 
 	private <T> boolean allEqual(Function<GeoElement, T> getter) {
@@ -223,7 +227,9 @@ final class LabelAppearancePanel extends JPanel
 			latexLabel.setText(menu("LabelAppearance.UseLaTeX"));
 			sizeLabel.setText(menu("FontSize"));
 			colorLabel.setText(menu("Color"));
+			previewLabel.setText(menu("Preview") + ": ");
 			followColor.setText(menu("LabelAppearance.FollowObjectColor"));
+			colorChooser.setLabels();
 			latex.removeAllItems();
 			latex.addItem(menu("On"));
 			latex.addItem(menu("Off"));
@@ -242,8 +248,10 @@ final class LabelAppearancePanel extends JPanel
 	@Override
 	public void updateFonts() {
 		for (Component component : new Component[] {
-				latexLabel, latex, sizeLabel, size, colorLabel, color, followColor, selectionInfo}) {
+				latexLabel, latex, sizeLabel, size, colorLabel, followColor,
+				previewLabel, colorValue, selectionInfo}) {
 			component.setFont(app.getPlainFont());
 		}
+		colorChooser.updateFonts();
 	}
 }

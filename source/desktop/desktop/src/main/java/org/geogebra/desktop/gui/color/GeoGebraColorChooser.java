@@ -74,16 +74,14 @@ public class GeoGebraColorChooser extends JColorChooser implements SetLabels {
 		@Override
 		public void setSelectedColor(Color color) {
 			boolean isNullColor = color == null;
-
-			// set the null selection flag
-			if (!isNullColor == isNullSelection) {
-				isNullSelection = isNullColor;
-				// super.setSelectedColor() does not always fire state changed
-				// events,
-				// e.g. when the new color is the same as the old one
+			boolean changedNullSelection = isNullColor != isNullSelection;
+			isNullSelection = isNullColor;
+			// The Swing model ignores null and repeated colors.
+			if (changedNullSelection && (isNullColor || color.equals(getSelectedColor()))) {
 				fireStateChanged();
+			} else {
+				super.setSelectedColor(color);
 			}
-			super.setSelectedColor(color);
 		}
 	}
 

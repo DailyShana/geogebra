@@ -22,9 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.image.BufferedImage;
@@ -32,7 +34,9 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
+import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
@@ -51,6 +55,7 @@ import org.geogebra.common.kernel.geos.LabelAppearance;
 import org.geogebra.common.main.App.ExportType;
 import org.geogebra.desktop.awt.GBufferedImageD;
 import org.geogebra.desktop.export.GraphicExportDialog;
+import org.geogebra.desktop.gui.color.GeoGebraColorChooserPanel;
 import org.geogebra.desktop.headless.AppDNoGui;
 import org.geogebra.desktop.main.AppD;
 import org.geogebra.desktop.main.LocalizationD;
@@ -212,6 +217,56 @@ class LabelAppearanceTest extends BaseUnitTest {
 		assertEquals(30, (int) dynamic.font().getSize());
 		assertTrue(text.isLaTeX());
 		assertEquals(GColor.BLUE, text.getObjectColor());
+	}
+
+	@Test
+	void embeddedPaletteAppliesOnlyTheChosenLabelColor() throws Exception {
+		GeoElement first = add("A = (1, 2)");
+		GeoElement second = add("B = (3, 4)");
+		first.setObjColor(GColor.BLACK);
+		second.setObjColor(GColor.GREEN);
+		first.setLabelColorOverride(GColor.RED);
+		second.setLabelColorOverride(GColor.GREEN);
+		AppD app = mock(AppD.class);
+		when(app.getLocalization()).thenReturn(new LocalizationD(3));
+		when(app.getKernel()).thenReturn(getKernel());
+
+		SwingUtilities.invokeAndWait(() -> {
+			LabelAppearancePanel panel = new LabelAppearancePanel(app);
+			panel.updatePanel(new Object[] {first});
+			JPanel colorRow = (JPanel) panel.getComponent(2);
+			JPanel paletteRow = (JPanel) panel.getComponent(3);
+			JPanel previewRow = (JPanel) panel.getComponent(4);
+			JPanel swatch = (JPanel) previewRow.getComponent(1);
+			JLabel colorValue = (JLabel) previewRow.getComponent(2);
+			assertEquals(Color.RED, swatch.getForeground());
+			assertTrue(colorValue.getText().contains("255, 0, 0 (#FF0000)"));
+
+			panel.updatePanel(new Object[] {first, second});
+			assertEquals(swatch.getBackground(), swatch.getForeground());
+			assertEquals("", colorValue.getText());
+			GeoGebraColorChooserPanel palette =
+					(GeoGebraColorChooserPanel) paletteRow.getComponent(0);
+			palette.getColorSelectionModel().setSelectedColor(Color.BLUE);
+			assertEquals(GColor.BLUE, first.getLabelColorOverride());
+			assertEquals(GColor.BLUE, second.getLabelColorOverride());
+			assertEquals(Color.BLUE, swatch.getForeground());
+			assertTrue(colorValue.getText().contains("0, 0, 255 (#0000FF)"));
+			verify(app).storeUndoInfo();
+
+			((JButton) colorRow.getComponent(1)).doClick();
+			assertNull(first.getLabelColorOverride());
+			assertNull(second.getLabelColorOverride());
+			assertEquals(swatch.getBackground(), swatch.getForeground());
+			assertEquals("", colorValue.getText());
+
+			panel.updatePanel(new Object[] {first});
+			assertEquals(Color.BLACK, swatch.getForeground());
+			assertTrue(colorValue.getText().contains("0, 0, 0 (#000000)"));
+		});
+		assertEquals(GColor.BLACK, first.getLabelColor());
+		assertEquals(GColor.GREEN, second.getLabelColor());
+		verify(app, times(2)).storeUndoInfo();
 	}
 
 	@Test
