@@ -45,6 +45,7 @@ import org.geogebra.common.geogebra3D.euclidian3D.draw.DynamicCaption3D;
 import org.geogebra.common.geogebra3D.euclidian3D.draw.StaticCaption3D;
 import org.geogebra.common.jre.headless.AppCommon;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.geos.GeoText;
 import org.geogebra.common.kernel.geos.LabelAppearance;
 import org.geogebra.common.main.App.ExportType;
@@ -101,6 +102,34 @@ class LabelAppearanceTest extends BaseUnitTest {
 			}
 		}
 		assertTrue(drewGlyph);
+	}
+
+	@Test
+	void fractionPointLabelClampsToItsDrawnBounds() {
+		GeoPoint point = add("A = (1, 2)");
+		point.setPointSize(5);
+		point.setCaption("$\\frac{1}{2}$");
+		point.setLabelMode(GeoElement.LABEL_CAPTION);
+		point.setLabelVisible(true);
+		EuclidianView view = getApp().getActiveEuclidianView();
+		Drawable drawable = getDrawable(point);
+		double x = view.toRealWorldCoordX(view.getWidth() / 2);
+		int top = view.getSafeAreaInsets().getTop();
+		int bottom = view.getHeight() - view.getSafeAreaInsets().getBottom();
+
+		point.setCoords(x, view.toRealWorldCoordY(top + 40), 1);
+		drawable.update();
+		assertEquals(top + 40 - 2 * point.getPointSize(), drawable.yLabel);
+
+		point.setCoords(x, view.toRealWorldCoordY(top + 5), 1);
+		drawable.update();
+		assertTrue(drawable.hitLabel(drawable.xLabel + 1, top));
+		assertFalse(drawable.hitLabel(drawable.xLabel + 1, top - 1));
+
+		point.setCoords(x, view.toRealWorldCoordY(bottom - 2), 1);
+		drawable.update();
+		assertTrue(drawable.hitLabel(drawable.xLabel + 1, bottom - 1));
+		assertFalse(drawable.hitLabel(drawable.xLabel + 1, bottom));
 	}
 
 	@Test

@@ -415,15 +415,6 @@ public abstract class Drawable extends DrawableND {
 			xLabel = Math.min(xLabel, screenWidth - widthEstimate - 3);
 		}
 
-		if (yLabel < heightEstimate) {
-			if (roughEstimate) {
-				drawLabel(view.getTempGraphics2D(font));
-				heightEstimate = (int) labelRectangle.getHeight();
-			}
-			yLabel = Math.max(yLabel, heightEstimate);
-		} else {
-			yLabel = Math.min(yLabel, screenHeight);
-		}
 		// Fit label in safe area
 		EdgeInsets insets = view.getSafeAreaInsets();
 		if (widthEstimate > screenWidth - insets.getLeft() - insets.getRight()) {
@@ -433,17 +424,35 @@ public abstract class Drawable extends DrawableND {
 		} else if (xLabel + widthEstimate > screenWidth - insets.getRight()) {
 			xLabel = screenWidth - insets.getRight() - widthEstimate;
 		}
-		if (yLabel - heightEstimate < insets.getTop()) {
-			if (roughEstimate) {
-				drawLabel(view.getTempGraphics2D(font));
-				heightEstimate = (int) labelRectangle.getHeight();
+		int fontSize = (int) font.getSize();
+		int bottom = screenHeight - insets.getBottom();
+		if (latex && !dynamic) {
+			// The equation is drawn from yLabel - fontSize, with its measured height.
+			int minY = insets.getTop() + fontSize;
+			int maxY = bottom + fontSize - heightEstimate;
+			yLabel = Math.max(minY, Math.min(yLabel, maxY));
+		} else {
+			if (yLabel < heightEstimate) {
+				if (roughEstimate) {
+					drawLabel(view.getTempGraphics2D(font));
+					heightEstimate = (int) labelRectangle.getHeight();
+				}
+				yLabel = Math.max(yLabel, heightEstimate);
+			} else {
+				yLabel = Math.min(yLabel, screenHeight);
 			}
-			yLabel = insets.getTop() + heightEstimate;
-		} else if (yLabel > screenHeight - insets.getBottom()) {
-			yLabel = screenHeight - insets.getBottom();
+			if (yLabel - heightEstimate < insets.getTop()) {
+				if (roughEstimate) {
+					drawLabel(view.getTempGraphics2D(font));
+					heightEstimate = (int) labelRectangle.getHeight();
+				}
+				yLabel = insets.getTop() + heightEstimate;
+			} else if (yLabel > bottom) {
+				yLabel = bottom;
+			}
 		}
 		// update label rectangle position
-		labelRectangle.setLocation(xLabel, yLabel - (int) font.getSize());
+		labelRectangle.setLocation(xLabel, yLabel - fontSize);
 	}
 
 	/**
