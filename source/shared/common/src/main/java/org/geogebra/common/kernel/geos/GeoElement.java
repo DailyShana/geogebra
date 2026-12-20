@@ -136,7 +136,7 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 	public static final int MIN_EDITING_PRINT_PRECISION = 5;
 
 	// maximum label offset distance
-	private static final int MAX_LABEL_OFFSET = 80;
+	public static final int MAX_LABEL_OFFSET = 80;
 	/** maximal line width */
 	public static final int MAX_LINE_WIDTH = 13;
 
@@ -218,6 +218,12 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 	public int labelOffsetX = 0;
 	/** offset for label in EV */
 	public int labelOffsetY = 0;
+
+	/** Position along the path, with tangent and normal offsets in screen pixels. */
+	public record PathLabelPosition(double parameter, double tangentOffset, double normalOffset) {
+	}
+
+	private PathLabelPosition pathLabelPosition;
 
 	private Auxiliary auxiliaryObject = Auxiliary.NO_DEFAULT;
 	private boolean selectionAllowed = true;
@@ -1166,6 +1172,8 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 		algebraVisible = geo.algebraVisible;
 		labelOffsetX = geo.labelOffsetX;
 		labelOffsetY = geo.labelOffsetY;
+		pathLabelPosition = getGeoClassType() == geo.getGeoClassType()
+				? geo.pathLabelPosition : null;
 		caption = geo.caption;
 		inverseFill = geo.inverseFill;
 		if (isTraceable() && geo.isTraceable()) {
@@ -1460,6 +1468,18 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 
 		labelOffsetX = x;
 		labelOffsetY = y;
+	}
+
+	/** @return the manually chosen position along the path, if present */
+	public PathLabelPosition getPathLabelPosition() {
+		return pathLabelPosition;
+	}
+
+	/**
+	 * @param position the manually chosen position along the path
+	 */
+	public void setPathLabelPosition(PathLabelPosition position) {
+		pathLabelPosition = position;
 	}
 
 	@Override

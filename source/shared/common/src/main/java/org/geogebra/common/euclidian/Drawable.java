@@ -39,6 +39,7 @@ import org.geogebra.common.euclidian.draw.DrawText;
 import org.geogebra.common.gui.EdgeInsets;
 import org.geogebra.common.kernel.MyPoint;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoElement.PathLabelPosition;
 import org.geogebra.common.kernel.geos.GeoText;
 import org.geogebra.common.kernel.geos.LabelAppearance;
 import org.geogebra.common.kernel.geos.properties.FillType;
@@ -98,6 +99,8 @@ public abstract class Drawable extends DrawableND {
 	public int yLabel;
 	/** label Description */
 	public String labelDesc;
+
+	private GPoint legacyLabelOffset;
 
 	private String oldLabelDesc;
 	private boolean labelHasIndex = false;
@@ -537,12 +540,49 @@ public abstract class Drawable extends DrawableND {
 		}
 	}
 
+	/** @return whether this label can be positioned along the object's path */
+	boolean canMoveLabelAlongPath() {
+		return PathLabelPlacement.supports(geo, view);
+	}
+
+	/** Moves the label's anchor to the requested point within the path's allowed area. */
+	void moveLabelAlongPath(int x, int y) {
+		PathLabelPosition position = PathLabelPlacement.project(geo, view, x, y);
+		if (position != null) {
+			geo.setPathLabelPosition(position);
+		}
+	}
+
+	/** @return the equivalent positional offsets for readers that use the legacy format */
+	public @Nullable GPoint getLegacyLabelOffset() {
+		return legacyLabelOffset;
+	}
+
+	private boolean applyPathLabelPosition() {
+		PathLabelPosition position = geo.getPathLabelPosition();
+		legacyLabelOffset = null;
+		if (position == null) {
+			return false;
+		}
+		GPoint anchor = PathLabelPlacement.resolve(geo, view, position);
+		if (anchor == null) {
+			return false;
+		}
+		legacyLabelOffset = new GPoint(anchor.x - xLabel, anchor.y - yLabel);
+		xLabel = anchor.x;
+		yLabel = anchor.y;
+		return true;
+	}
+
 	/**
 	 * Adds geo's label offset to xLabel and yLabel.
 	 *
 	 * @return whether the label fits on screen
 	 */
 	protected final boolean addLabelOffset() {
+		if (applyPathLabelPosition()) {
+			return true;
+		}
 		if (geo.labelOffsetX == 0 && geo.labelOffsetY == 0) {
 			return false;
 		}
@@ -589,6 +629,9 @@ public abstract class Drawable extends DrawableND {
 	 */
 	public final void addLabelOffsetEnsureOnScreen(
 			double Xmultiplier, double Ymultiplier, GFont font) {
+		if (applyPathLabelPosition()) {
+			return;
+		}
 		// MAKE SURE LABEL STAYS ON SCREEN
 		xLabel += geo.labelOffsetX;
 		yLabel += geo.labelOffsetY;

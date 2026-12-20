@@ -58,6 +58,7 @@ import org.geogebra.common.kernel.geos.GeoAudio;
 import org.geogebra.common.kernel.geos.GeoBoolean;
 import org.geogebra.common.kernel.geos.GeoButton;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoElement.PathLabelPosition;
 import org.geogebra.common.kernel.geos.GeoEmbed;
 import org.geogebra.common.kernel.geos.GeoFunction;
 import org.geogebra.common.kernel.geos.GeoFunctionNVar;
@@ -1726,7 +1727,15 @@ public class ConsElementXMLHandler {
 		try {
 			geo.labelOffsetX = Integer.parseInt(attrs.get("x"));
 			geo.labelOffsetY = Integer.parseInt(attrs.get("y"));
-
+			geo.setPathLabelPosition(null);
+			if (attrs.containsKey("t")) {
+				double parameter = Double.parseDouble(attrs.get("t"));
+				double tangent = Double.parseDouble(attrs.get("tangent"));
+				double normal = Double.parseDouble(attrs.get("normal"));
+				if (Double.isFinite(parameter) && Double.isFinite(tangent) && Double.isFinite(normal)) {
+					geo.setPathLabelPosition(new PathLabelPosition(parameter, tangent, normal));
+				}
+			}
 			return true;
 		} catch (RuntimeException e) {
 			return false;

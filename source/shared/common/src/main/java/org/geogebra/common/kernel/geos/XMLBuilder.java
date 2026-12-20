@@ -19,7 +19,10 @@ package org.geogebra.common.kernel.geos;
 import java.util.Locale;
 
 import org.geogebra.common.awt.GColor;
+import org.geogebra.common.awt.GPoint;
 import org.geogebra.common.awt.GPoint2D;
+import org.geogebra.common.euclidian.Drawable;
+import org.geogebra.common.euclidian.EuclidianView;
 import org.geogebra.common.io.XMLStringBuilder;
 import org.geogebra.common.util.StringUtil;
 import org.geogebra.common.kernel.LinearEquationRepresentable;
@@ -27,6 +30,7 @@ import org.geogebra.common.kernel.QuadraticEquationRepresentable;
 import org.geogebra.common.kernel.StringTemplate;
 import org.geogebra.common.kernel.arithmetic.NumberValue;
 import org.geogebra.common.kernel.geos.GeoAngle.AngleStyle;
+import org.geogebra.common.kernel.geos.GeoElement.PathLabelPosition;
 import org.geogebra.common.kernel.geos.properties.VerticalAlignment;
 import org.geogebra.common.kernel.kernelND.GeoElementND;
 import org.geogebra.common.kernel.kernelND.GeoEvaluatable;
@@ -160,11 +164,8 @@ public class XMLBuilder {
 			sb.startTag("autocolor").attr("val", geo.isAutoColor()).endTag();
 		}
 
-		if (withLabelOffset && ((geo.labelOffsetX != 0) || (geo.labelOffsetY != 0))) {
-			sb.startTag("labelOffset");
-			sb.attr("x", geo.labelOffsetX);
-			sb.attr("y", geo.labelOffsetY);
-			sb.endTag();
+		if (withLabelOffset) {
+			appendLabelPosition(geo, sb);
 		}
 
 		if (geo.isDrawable()) {
@@ -203,6 +204,31 @@ public class XMLBuilder {
 
 		if (!geo.isAlgebraLabelVisible()) {
 			sb.startTag("algebra").attr("labelVisible", false).endTag();
+		}
+	}
+
+	private static void appendLabelPosition(GeoElement geo, XMLStringBuilder sb) {
+		PathLabelPosition position = geo.getPathLabelPosition();
+		int x = geo.labelOffsetX;
+		int y = geo.labelOffsetY;
+		if (position != null) {
+			EuclidianView view = geo.getApp().getActiveEuclidianView();
+			if (view != null && view.getDrawableFor(geo) instanceof Drawable drawable) {
+				GPoint fallback = drawable.getLegacyLabelOffset();
+				if (fallback != null) {
+					x = fallback.x;
+					y = fallback.y;
+				}
+			}
+		}
+		if (position != null || x != 0 || y != 0) {
+			sb.startTag("labelOffset").attr("x", x).attr("y", y);
+			if (position != null) {
+				sb.attr("t", position.parameter());
+				sb.attr("tangent", position.tangentOffset());
+				sb.attr("normal", position.normalOffset());
+			}
+			sb.endTag();
 		}
 	}
 

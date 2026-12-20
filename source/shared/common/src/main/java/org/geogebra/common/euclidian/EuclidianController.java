@@ -294,6 +294,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	protected GeoBoolean movedGeoBoolean;
 	private AbsoluteScreenLocateable movedObject;
 	protected GeoElement movedLabelGeoElement;
+	private Drawable movedPathLabel;
 	protected GeoElement movedGeoElement;
 	protected Drawable resizedShape = null;
 	protected DrawInline resizedInline;
@@ -5633,8 +5634,13 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	}
 
 	protected final void moveLabel() {
-		movedLabelGeoElement.setLabelOffset(
-				oldLoc.x + mouseLoc.x - startLoc.x, oldLoc.y + mouseLoc.y - startLoc.y);
+		int x = oldLoc.x + mouseLoc.x - startLoc.x;
+		int y = oldLoc.y + mouseLoc.y - startLoc.y;
+		if (movedPathLabel == null) {
+			movedLabelGeoElement.setLabelOffset(x, y);
+		} else {
+			movedPathLabel.moveLabelAlongPath(x, y);
+		}
 		movedLabelGeoElement.notifyUpdate();
 		kernel.notifyRepaint();
 	}
@@ -8152,7 +8158,14 @@ public abstract class EuclidianController implements SpecialPointsListener {
 		if (geo != null && (!drag || !temporaryMode || view.getHits().contains(geo))) {
 			moveMode = MoveMode.LABEL;
 			movedLabelGeoElement = geo;
-			oldLoc.setLocation(geo.labelOffsetX, geo.labelOffsetY);
+			if (view.getDrawableFor(geo) instanceof Drawable drawable
+					&& drawable.canMoveLabelAlongPath()) {
+				movedPathLabel = drawable;
+				oldLoc.setLocation(drawable.xLabel, drawable.yLabel);
+			} else {
+				movedPathLabel = null;
+				oldLoc.setLocation(geo.labelOffsetX, geo.labelOffsetY);
+			}
 			startLoc = mouseLoc;
 			setDragCursor();
 			return;
