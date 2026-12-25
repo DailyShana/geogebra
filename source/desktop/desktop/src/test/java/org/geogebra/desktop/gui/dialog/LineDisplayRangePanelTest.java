@@ -48,9 +48,11 @@ class LineDisplayRangePanelTest extends BaseUnitTest {
 			assertNull(panel.updatePanel(new Object[] {first, segment}));
 			panel.updatePanel(new Object[] {first, second});
 			var slider = (JSlider) panel.getComponent(1);
-			assertFalse(slider.isVisible());
-			((JCheckBox) panel.getComponent(0)).doClick();
+			var checkbox = (JCheckBox) panel.getComponent(0);
 			assertTrue(slider.isVisible());
+			assertFalse(slider.isEnabled());
+			checkbox.doClick();
+			assertTrue(slider.isEnabled());
 			assertTrue(first.isDisplayRangeLimited());
 			assertTrue(second.isDisplayRangeLimited());
 			slider.setValueIsAdjusting(true);
@@ -60,6 +62,12 @@ class LineDisplayRangePanelTest extends BaseUnitTest {
 			assertEquals(47, first.getExtensionPercent());
 			assertEquals(47, second.getExtensionPercent());
 			verify(app, times(2)).storeUndoInfo();
+			checkbox.doClick();
+			assertTrue(slider.isVisible());
+			assertFalse(slider.isEnabled());
+			checkbox.doClick();
+			assertTrue(slider.isEnabled());
+			assertEquals(47, slider.getValue());
 		});
 	}
 }

@@ -23,6 +23,7 @@ import javax.swing.BoxLayout;
 import javax.swing.JCheckBox;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
+import javax.swing.UIManager;
 
 import org.geogebra.common.gui.SetLabels;
 import org.geogebra.common.gui.UpdateFonts;
@@ -58,8 +59,7 @@ final class LineDisplayRangePanel extends JPanel
 				line.setDisplayRangeLimited(limited.isSelected());
 				line.updateVisualStyleRepaint(GProperty.LINE_STYLE);
 			}
-			extension.setVisible(limited.isSelected());
-			revalidate();
+			setLabels();
 			app.storeUndoInfo();
 		});
 		extension.addChangeListener(event -> {
@@ -99,7 +99,6 @@ final class LineDisplayRangePanel extends JPanel
 		}
 		refreshing = true;
 		limited.setSelected(lines.stream().allMatch(GeoLine::isDisplayRangeLimited));
-		extension.setVisible(limited.isSelected());
 		lastValue = lines.get(0).getExtensionPercent();
 		extension.setValue(lastValue);
 		refreshing = false;
@@ -113,8 +112,13 @@ final class LineDisplayRangePanel extends JPanel
 		boolean mixed = lines.stream().anyMatch(
 				line -> line.getExtensionPercent() != extension.getValue());
 		String value = mixed ? "—" : extension.getValue() + "%";
-		extension.setBorder(BorderFactory.createTitledBorder(
-				app.getLocalization().getMenu("LineEndExtension") + "  " + value));
+		extension.setEnabled(limited.isSelected());
+		var border = BorderFactory.createTitledBorder(
+				app.getLocalization().getMenu("LineEndExtension") + "  " + value);
+		if (!extension.isEnabled()) {
+			border.setTitleColor(UIManager.getColor("Label.disabledForeground"));
+		}
+		extension.setBorder(border);
 	}
 
 	@Override
