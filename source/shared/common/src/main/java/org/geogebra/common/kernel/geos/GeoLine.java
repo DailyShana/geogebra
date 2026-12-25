@@ -110,6 +110,26 @@ public class GeoLine extends GeoVec3D
 	/** list of points on this line */
 	protected ArrayList<GeoPoint> pointsOnLine;
 
+	public static final int DEFAULT_EXTENSION_PERCENT = 10;
+	private boolean displayRangeLimited;
+	private int extensionPercent = DEFAULT_EXTENSION_PERCENT;
+
+	public boolean isDisplayRangeLimited() {
+		return displayRangeLimited && getGeoClassType() == GeoClass.LINE;
+	}
+
+	public void setDisplayRangeLimited(boolean limited) {
+		displayRangeLimited = limited;
+	}
+
+	public int getExtensionPercent() {
+		return extensionPercent;
+	}
+
+	public void setExtensionPercent(int percent) {
+		extensionPercent = Math.max(0, Math.min(100, percent));
+	}
+
 	private GeoFunction asFunction;
 	private int tableColumn = -1;
 	private boolean pointsVisible = true;

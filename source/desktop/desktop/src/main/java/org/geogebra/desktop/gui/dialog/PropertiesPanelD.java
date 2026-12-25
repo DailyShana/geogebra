@@ -187,6 +187,7 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 	private final TextOptionsPanelD textOptionsPanel;
 	private final ArcSizePanel arcSizePanel;
 	private final LineStylePanel lineStylePanel;
+	private final LineDisplayRangePanel lineDisplayRangePanel;
 	private final LineStyleHiddenPanel lineStylePanelHidden;
 	private final CheckboxPanel drawArrowsPanel;
 	private final IconDropdownPanelD segmentStartStylePanel;
@@ -309,6 +310,7 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 		arcSizePanel = new ArcSizePanel();
 		slopeTriangleSizePanel = new SlopeTriangleSizePanel();
 		lineStylePanel = new LineStylePanel();
+		lineDisplayRangePanel = new LineDisplayRangePanel(app);
 		lineStylePanelHidden = new LineStyleHiddenPanel();
 		drawArrowsPanel = getCheckboxPanel(new DrawArrowsModel(null, app));
 		segmentStartStylePanel =
@@ -524,6 +526,7 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 		styleTabList.add(pointStylePanel);
 		styleTabList.add(lodPanel);
 		styleTabList.add(lineStylePanel);
+		styleTabList.add(lineDisplayRangePanel);
 		styleTabList.add(drawArrowsPanel);
 		styleTabList.add(ineqStylePanel);
 		styleTabList.add(arcSizePanel);
@@ -649,6 +652,7 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 		textOptionsPanel.setLabels();
 		arcSizePanel.setLabels();
 		lineStylePanel.setLabels();
+		lineDisplayRangePanel.setLabels();
 		drawArrowsPanel.setLabels();
 		ineqStylePanel.setLabels();
 		lineStylePanelHidden.setLabels();
@@ -738,6 +742,7 @@ public class PropertiesPanelD extends JPanel implements SetLabels, UpdateFonts, 
 		textOptionsPanel.updateFonts();
 		arcSizePanel.updateFonts();
 		lineStylePanel.updateFonts();
+		lineDisplayRangePanel.updateFonts();
 		drawArrowsPanel.updateFonts();
 		ineqStylePanel.updateFonts();
 		lineStylePanelHidden.updateFonts();

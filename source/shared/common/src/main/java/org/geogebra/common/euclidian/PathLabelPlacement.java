@@ -435,6 +435,12 @@ final class PathLabelPlacement {
 		}
 		double x = start == null ? -line.z / norm * (line.x / norm) : start.getInhomX();
 		double y = start == null ? -line.z / norm * (line.y / norm) : start.getInhomY();
+		LineDisplayRange range = LineDisplayRange.of(line, view);
+		if (range != null) {
+			double a = (range.x1() - x) * dx + (range.y1() - y) * dy;
+			double b = (range.x2() - x) * dx + (range.y2() - y) * dy;
+			return screenLine(view, x, y, dx, dy, Math.min(a, b), Math.max(a, b));
+		}
 		return screenLine(view, x, y, dx, dy,
 				segment || line instanceof GeoRay ? 0 : Double.NEGATIVE_INFINITY,
 				segment ? 1 : Double.POSITIVE_INFINITY);
