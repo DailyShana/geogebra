@@ -237,13 +237,9 @@ public final class GeoGebraPortablePreferences extends GeoGebraPreferencesD {
 
 		set(GeoGebraPreferences.XML_USER_PREFERENCES, xml);
 
-		if (!app.is3D()) { // TODO: implement it in Application3D!
-			XMLStringBuilder sb = new XMLStringBuilder();
-			app.getKernel().getConstruction().getConstructionDefaults().getDefaultsXML(sb);
-			String objectPrefsXML = sb.toString();
-
-			set(GeoGebraPreferences.XML_DEFAULT_OBJECT_PREFERENCES, objectPrefsXML);
-		}
+		XMLStringBuilder defaults = new XMLStringBuilder();
+		app.getKernel().getConstruction().getConstructionDefaults().getDefaultsXML(defaults);
+		set(GeoGebraPreferences.XML_DEFAULT_OBJECT_PREFERENCES, defaults.toString());
 
 		byte[] macrofile = app.getMacroFileAsByteArray();
 		String macrostring = Base64.encodeToString(macrofile, false);
@@ -280,13 +276,17 @@ public final class GeoGebraPortablePreferences extends GeoGebraPreferencesD {
 			String xml = get(GeoGebraPreferences.XML_USER_PREFERENCES, factoryDefaultXml);
 			app.setXML(xml, true);
 
-			if (!app.is3D()) { // TODO: implement it in Application3D!
-				String xmlDef = get(GeoGebraPreferences.XML_DEFAULT_OBJECT_PREFERENCES, factoryDefaultXml);
-				if (!xmlDef.equals(factoryDefaultXml)) {
-					boolean eda = app.getKernel().getElementDefaultAllowed();
-					app.getKernel().setElementDefaultAllowed(true);
+			String xmlDef = get(GeoGebraPreferences.XML_DEFAULT_OBJECT_PREFERENCES, null);
+			if (xmlDef != null && !xmlDef.equals(factoryDefaultXml)) {
+				var kernel = app.getKernel();
+				boolean previous = kernel.getElementDefaultAllowed();
+				kernel.setElementDefaultAllowed(true);
+				kernel.getConstruction().setIgnoringNewTypes(true);
+				try {
 					app.setXML(xmlDef, false);
-					app.getKernel().setElementDefaultAllowed(eda);
+				} finally {
+					kernel.getConstruction().setIgnoringNewTypes(false);
+					kernel.setElementDefaultAllowed(previous);
 				}
 			}
 		} catch (Exception e) {
