@@ -1,6 +1,9 @@
 name: GeoGebra Classic desktop release
 
 on:
+  pull_request:
+    branches:
+      - mod
   push:
     branches:
       - mod
