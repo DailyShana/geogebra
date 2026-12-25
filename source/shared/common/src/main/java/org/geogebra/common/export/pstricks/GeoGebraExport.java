@@ -27,6 +27,7 @@ import org.geogebra.common.awt.GRectangle;
 import org.geogebra.common.awt.GShape;
 import org.geogebra.common.euclidian.DrawableND;
 import org.geogebra.common.euclidian.EuclidianView;
+import org.geogebra.common.euclidian.LineDisplayRange;
 import org.geogebra.common.euclidian.draw.DrawAngle;
 import org.geogebra.common.euclidian.draw.DrawInequality;
 import org.geogebra.common.euclidian.draw.DrawLine;
@@ -363,8 +364,13 @@ public abstract class GeoGebraExport {
 				drawLabel(g, null);
 			} else if (g instanceof GeoPolyLine) {
 				drawPolyLine((GeoPolyLine) g);
-			} else if (g instanceof GeoLine) {
-				drawGeoLine((GeoLine) g);
+			} else if (g instanceof GeoLine line) {
+				LineDisplayRange range = LineDisplayRange.of(line, euclidianView);
+				if (range == null) {
+					drawGeoLine(line);
+				} else {
+					drawLine(range.x1(), range.y1(), range.x2(), range.y2(), line);
+				}
 				drawLabel(g, null);
 			} else if (g instanceof GeoPolygon) {
 				drawPolygon((GeoPolygon) g);

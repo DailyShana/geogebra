@@ -68,6 +68,7 @@ import org.geogebra.common.kernel.geos.GeoInlineTable;
 import org.geogebra.common.kernel.geos.GeoInlineText;
 import org.geogebra.common.kernel.geos.GeoInputBox;
 import org.geogebra.common.kernel.geos.GeoList;
+import org.geogebra.common.kernel.geos.GeoLine;
 import org.geogebra.common.kernel.geos.GeoLocus;
 import org.geogebra.common.kernel.geos.GeoLocusStroke;
 import org.geogebra.common.kernel.geos.GeoMindMapNode;
@@ -1385,6 +1386,12 @@ public class ConsElementXMLHandler {
 			if (opacity != null) {
 				lineOpacityTagProcessed = true;
 				geo.setLineOpacity(Integer.parseInt(opacity));
+			}
+			if (geo instanceof GeoLine line) {
+				line.setDisplayRangeLimited("true".equals(attrs.get("limited")));
+				String extension = attrs.get("extension");
+				line.setExtensionPercent(extension == null ? GeoLine.DEFAULT_EXTENSION_PERCENT
+						: Integer.parseInt(extension));
 			}
 			String drawArrows = attrs.get("drawArrow");
 			if (drawArrows != null && geo instanceof GeoLocus) {

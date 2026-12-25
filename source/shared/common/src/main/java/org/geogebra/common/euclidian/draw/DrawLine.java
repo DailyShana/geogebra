@@ -17,6 +17,7 @@
 package org.geogebra.common.euclidian.draw;
 
 import java.util.ArrayList;
+import java.util.Objects;
 
 import org.geogebra.common.awt.AwtFactory;
 import org.geogebra.common.awt.GArea;
@@ -27,7 +28,9 @@ import org.geogebra.common.awt.GRectangle;
 import org.geogebra.common.euclidian.EuclidianStatic;
 import org.geogebra.common.euclidian.EuclidianView;
 import org.geogebra.common.euclidian.GeneralPathClipped;
+import org.geogebra.common.euclidian.LineDisplayRange;
 import org.geogebra.common.euclidian.Previewable;
+import org.geogebra.common.euclidian.clipping.ClipLine;
 import org.geogebra.common.kernel.ConstructionDefaults;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoFunction;
@@ -71,6 +74,52 @@ public class DrawLine extends SetDrawable implements Previewable {
 	// private double [] coeffs = new double[3];
 
 	private GLine2D line;
+	private LineDisplayRange range;
+	private GPoint2D[] clipPoints;
+
+	private LineDisplayRange currentRange() {
+		return geo == g && g instanceof GeoLine straight
+				? LineDisplayRange.of(straight, view) : null;
+	}
+
+	@Override
+	public void updateIfNeeded() {
+		// Moving a dependent point does not invalidate its parent line.
+		if (!needsUpdate() && !Objects.equals(range, currentRange())) {
+			setNeedsUpdate(true);
+		}
+		super.updateIfNeeded();
+	}
+
+	private boolean clipRange() {
+		if (clipPoints == null) {
+			clipPoints = new GPoint2D[] {new GPoint2D(), new GPoint2D()};
+		}
+		int margin = EuclidianStatic.CLIP_DISTANCE;
+		GPoint2D[] ends = ClipLine.getClipped(view.toScreenCoordXd(range.x1()),
+				view.toScreenCoordYd(range.y1()), view.toScreenCoordXd(range.x2()),
+				view.toScreenCoordYd(range.y2()), view.getMinXScreen() - margin,
+				view.getMaxXScreen() + margin, view.getMinYScreen() - margin,
+				view.getMaxYScreen() + margin, clipPoints);
+		if (ends == null) {
+			line = null;
+			return false;
+		}
+		x1 = ends[0].getX();
+		y1 = ends[0].getY();
+		x2 = ends[1].getX();
+		y2 = ends[1].getY();
+		if (line == null) {
+			line = AwtFactory.getPrototype().newLine2D();
+		}
+		line.setLine(x1, y1, x2, y2);
+		return true;
+	}
+
+	@Override
+	protected boolean useAutomaticPathAnchor() {
+		return range == null;
+	}
 	/** y-coord of first endpoint */
 	public double y1;
 	/** y-coord of second endpoint */
@@ -196,6 +245,7 @@ public class DrawLine extends SetDrawable implements Previewable {
 	 */
 	public void update(CoordMatrix matrix) {
 		// take line g here, not geo this object may be used for conics too
+		range = currentRange();
 		isVisible = geo.isEuclidianVisible();
 		if (isVisible) {
 			labelVisible = getTopLevelGeo().isLabelVisible();
@@ -212,8 +262,13 @@ public class DrawLine extends SetDrawable implements Previewable {
 			gy = equation.getY();
 			gz = equation.getZ();
 
-			setClippedLine(
-					view.getMinXScreen(), view.getMinYScreen(), view.getMaxXScreen(), view.getMaxYScreen());
+			if (range == null) {
+				setClippedLine(view.getMinXScreen(), view.getMinYScreen(),
+						view.getMaxXScreen(), view.getMaxYScreen());
+			} else if (!clipRange()) {
+				isVisible = false;
+				return;
+			}
 
 			// line on screen?
 			if (!view.intersects(line)) {
@@ -362,6 +417,11 @@ public class DrawLine extends SetDrawable implements Previewable {
 
 	// set label position (xLabel, yLabel)
 	private void setLabelPosition() {
+		if (range != null) {
+			xLabel = (int) ((x1 + x2) / 2) + 6;
+			yLabel = (int) ((y1 + y2) / 2) - 8;
+			return;
+		}
 		// choose smallest position change
 		// 1-Norm distance between old label position
 		// and point 1, point 2
@@ -686,6 +746,9 @@ public class DrawLine extends SetDrawable implements Previewable {
 	 */
 	@Override
 	public final boolean hit(int screenx, int screeny, int hitThreshold) {
+		if (range != null || g instanceof GeoLine straight && straight.isDisplayRangeLimited()) {
+			updateIfNeeded();
+		}
 		return line != null
 				&& line.intersects(
 						screenx - hitThreshold, screeny - hitThreshold, 2 * hitThreshold, 2 * hitThreshold);
@@ -698,6 +761,9 @@ public class DrawLine extends SetDrawable implements Previewable {
 
 	@Override
 	public boolean intersectsRectangle(GRectangle rect) {
+		if (range != null || g instanceof GeoLine straight && straight.isDisplayRangeLimited()) {
+			updateIfNeeded();
+		}
 		return line != null && line.intersects(rect);
 	}
 

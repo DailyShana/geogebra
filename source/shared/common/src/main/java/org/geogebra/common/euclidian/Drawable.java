@@ -564,12 +564,16 @@ public abstract class Drawable extends DrawableND {
 		return legacyLabelOffset;
 	}
 
+	protected boolean useAutomaticPathAnchor() {
+		return true;
+	}
+
 	private boolean applyPathLabelPosition() {
 		PathLabelPosition position = geo.getPathLabelPosition();
 		legacyLabelOffset = null;
 		boolean automatic = position == null;
 		if (automatic) {
-			if (geo != getTopLevelGeo() || geo.labelOffsetX != 0 || geo.labelOffsetY != 0) {
+			if (!useAutomaticPathAnchor() || geo != getTopLevelGeo() || geo.labelOffsetX != 0 || geo.labelOffsetY != 0) {
 				return false;
 			}
 			if (defaultPathLabelPosition == null) {

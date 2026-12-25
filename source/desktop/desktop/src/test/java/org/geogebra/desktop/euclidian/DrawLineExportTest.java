@@ -16,10 +16,12 @@
 
 package org.geogebra.desktop.euclidian;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.geogebra.common.BaseUnitTest;
 import org.geogebra.common.jre.headless.AppCommon;
+import org.geogebra.common.kernel.geos.GeoLine;
 import org.geogebra.common.main.App.ExportType;
 import org.geogebra.desktop.awt.GBufferedImageD;
 import org.geogebra.desktop.headless.AppDNoGui;
@@ -31,6 +33,32 @@ class DrawLineExportTest extends BaseUnitTest {
 	@Override
 	public AppCommon createAppCommon() {
 		return new AppDNoGui(new LocalizationD(3), false);
+	}
+
+	@Test
+	void limitedLineStopsInsideCrop() {
+		var view = getApp().getEuclidianView1();
+		view.setCoordSystem(600, 360, 50, 50);
+		var api = getApp().getGgbApi();
+		api.setAxesVisible(false, false);
+		api.setGridVisible(false);
+		add("Export_1 = (0, 2)");
+		add("Export_2 = (4, 0)");
+		api.setVisible("Export_1", false);
+		api.setVisible("Export_2", false);
+		add("A=(1,1)");
+		add("B=(3,1)");
+		GeoLine line = add("f=Line(A,B)");
+		line.setLabelVisible(false);
+		line.setDisplayRangeLimited(true);
+		line.setExtensionPercent(0);
+		line.updateRepaint();
+
+		var image = GBufferedImageD.getAwtBufferedImage(
+				view.getExportImage(1, true, ExportType.PNG));
+		assertTrue((image.getRGB(100, 50) >>> 24) > 0);
+		assertEquals(0, image.getRGB(20, 50) >>> 24);
+		assertEquals(0, image.getRGB(180, 50) >>> 24);
 	}
 
 	@Test

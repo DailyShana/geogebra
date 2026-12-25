@@ -1281,6 +1281,11 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 		// 2.0f
 		setLineThickness(geo.getLineThickness());
 		setLineType(geo.getLineType());
+		if (this instanceof GeoLine target && geo instanceof GeoLine source
+				&& getGeoClassType() == GeoClass.LINE && source.getGeoClassType() == GeoClass.LINE) {
+			target.setDisplayRangeLimited(source.isDisplayRangeLimited());
+			target.setExtensionPercent(source.getExtensionPercent());
+		}
 		setLineTypeHidden(geo.getLineTypeHidden());
 		setDecorationType(geo.getDecorationType());
 		setLineOpacity(geo.getLineOpacity());
@@ -4764,6 +4769,14 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 		sb.attr("thickness", lineThickness);
 		sb.attr("type", lineType);
 		sb.attr("typeHidden", lineTypeHidden);
+		if (this instanceof GeoLine line && getGeoClassType() == GeoClass.LINE) {
+			if (line.isDisplayRangeLimited()) {
+				sb.attr("limited", true);
+			}
+			if (line.getExtensionPercent() != GeoLine.DEFAULT_EXTENSION_PERCENT) {
+				sb.attr("extension", line.getExtensionPercent());
+			}
+		}
 		if (shouldSaveLineOpacity()) {
 			sb.attr("opacity", lineOpacity);
 		}
