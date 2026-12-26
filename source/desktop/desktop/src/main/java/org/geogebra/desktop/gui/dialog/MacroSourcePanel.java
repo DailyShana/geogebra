@@ -34,21 +34,45 @@ import javax.swing.table.DefaultTableModel;
 import org.geogebra.common.kernel.MacroCompiler;
 import org.geogebra.common.kernel.MacroException;
 import org.geogebra.common.kernel.MacroSource;
+import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoList;
+import org.geogebra.common.main.App;
+import org.geogebra.common.main.Localization;
 import org.geogebra.common.main.MyError.Errors;
-import org.geogebra.desktop.main.AppD;
 
 /** Editable examples specify parameter names and types without changing the drawing. */
 final class MacroSourcePanel extends JPanel {
-	private boolean expand;
+	private final Localization loc;
+	private final Runnable refresh;
+	private boolean updating;
 	private final DefaultTableModel parameters;
 	private final JTable table;
 	private final JTextArea code = new JTextArea(6, 32);
 	private final JPanel outputs = new JPanel(new GridLayout(0, 1));
-	private final List<JCheckBox> checks = new ArrayList<>();
+	private final List<OutputRow> rows = new ArrayList<>();
 
-	MacroSourcePanel(AppD app, Runnable refresh) {
+	record Candidate(String name, String type, boolean list, String element, boolean geometric) {
+		static Candidate of(GeoElement geo) {
+			GeoElement item = MacroCompiler.canExpand(geo) ? ((GeoList) geo).get(0) : null;
+			boolean geometry = item != null && switch (item.getGeoClassType()) {
+			case POINT, LINE, SEGMENT, RAY, VECTOR, POLYGON, POLYLINE, CONIC, CONICPART, ANGLE -> true;
+			default -> false;
+			};
+			return new Candidate(geo.getLabelSimple(), geo.translatedTypeString(), geo.isGeoList(),
+					item == null ? null : item.translatedTypeString(), geometry);
+		}
+	}
+
+	private record OutputRow(Candidate candidate, JCheckBox check, JComboBox<String> mode) {
+		boolean expanded() {
+			return check.isSelected() && mode != null && mode.getSelectedIndex() == 0;
+		}
+	}
+
+	MacroSourcePanel(App app, Runnable refresh) {
 		super(new GridLayout(3, 1, 0, 4));
-		var loc = app.getLocalization();
+		this.refresh = refresh;
+		loc = app.getLocalization();
 		parameters = new DefaultTableModel(new String[]{loc.getMenu("Name"),
 				loc.getMenu("Tool.Sample"), loc.getMenu("Tool.Prompt"),
 				loc.getMenu("Tool.Initial")}, 0);
@@ -94,13 +118,7 @@ final class MacroSourcePanel extends JPanel {
 			MacroSource source = read();
 			try {
 				var compiler = new MacroCompiler(app.getKernel(), source);
-				clearOutputs();
-				for (var geo : compiler.results()) {
-					String name = geo.getLabelSimple();
-					addOutput(name, name + "   " + geo.translatedTypeString(),
-							source.outputs().contains(name));
-				}
-				refresh.run();
+				showOutputs(source, compiler.results().stream().map(Candidate::of).toList());
 			} catch (MacroException ex) {
 				app.showError(Errors.ToolCreationFailed, ex.getMessage());
 			}
@@ -111,19 +129,63 @@ final class MacroSourcePanel extends JPanel {
 		parameters.addTableModelListener(e -> refresh.run());
 	}
 
-	private void clearOutputs() {
-		checks.clear();
+	private void showOutputs(MacroSource source, List<Candidate> candidates) {
+		rows.clear();
 		outputs.removeAll();
+		for (Candidate candidate : candidates) {
+			boolean selected = source.outputs().contains(candidate.name());
+			addOutput(candidate, selected, selected ? source.expand() : candidate.geometric());
+		}
+		updateOutputControls();
 		outputs.revalidate();
 		outputs.repaint();
 	}
 
-	private void addOutput(String name, String label, boolean selected) {
-		JCheckBox box = new JCheckBox(label, selected);
-		box.setName(name);
-		checks.add(box);
-		outputs.add(box);
-		outputs.revalidate();
+	private void addOutput(Candidate candidate, boolean selected, boolean expand) {
+		String type = candidate.element() == null ? candidate.type()
+				: loc.getPlain("Tool.ElementList", candidate.element());
+		JCheckBox box = new JCheckBox(candidate.name() + "   " + type, selected);
+		box.setName(candidate.name());
+		box.addActionListener(e -> updateOutputControls());
+		JPanel row = new JPanel(new BorderLayout(6, 0));
+		row.add(box);
+		JComboBox<String> mode = null;
+		if (candidate.list()) {
+			mode = new JComboBox<>(new String[]{loc.getMenu("Tool.ExpandOutput"),
+					loc.getMenu("Tool.ListOutput")});
+			mode.setSelectedIndex(expand && candidate.element() != null ? 0 : 1);
+			mode.addActionListener(e -> updateOutputControls());
+			if (candidate.element() == null) {
+				mode.setToolTipText(loc.getMenu("Tool.ExpandRequirement"));
+			}
+			row.add(mode, BorderLayout.LINE_END);
+		}
+		rows.add(new OutputRow(candidate, box, mode));
+		outputs.add(row);
+	}
+
+	private void updateOutputControls() {
+		if (updating) {
+			return;
+		}
+		updating = true;
+		try {
+			long count = rows.stream().filter(row -> row.check().isSelected()).count();
+			boolean expanded = count == 1 && rows.stream().anyMatch(OutputRow::expanded);
+			for (OutputRow row : rows) {
+				boolean selected = row.check().isSelected();
+				row.check().setEnabled(!expanded || selected);
+				if (row.mode() != null) {
+					if (count > 1 && selected) {
+						row.mode().setSelectedIndex(1);
+					}
+					row.mode().setEnabled(selected && count == 1 && row.candidate().element() != null);
+				}
+			}
+		} finally {
+			updating = false;
+		}
+		refresh.run();
 	}
 
 	String summary() {
@@ -146,20 +208,21 @@ final class MacroSourcePanel extends JPanel {
 		for (int i = 0; i < parameters.getRowCount(); i++) {
 			args.add(new MacroSource.Parameter(cell(i, 0), cell(i, 1), cell(i, 2), cell(i, 3)));
 		}
-		return new MacroSource(args, code.getText(), checks.stream().filter(JCheckBox::isSelected)
-				.map(JCheckBox::getName).toList(), expand);
+		return new MacroSource(args, code.getText(), rows.stream().filter(row -> row.check().isSelected())
+				.map(row -> row.candidate().name()).toList(), rows.stream().anyMatch(OutputRow::expanded));
 	}
 
 	void load(MacroSource source) {
-		expand = source != null && source.expand();
 		parameters.setRowCount(0);
-		clearOutputs();
+		rows.clear();
+		outputs.removeAll();
 		code.setText(source == null ? "" : source.commands());
 		if (source != null) {
 			for (var p : source.parameters()) {
 				parameters.addRow(new Object[]{p.name(), p.sample(), p.prompt(), p.initial()});
 			}
-			source.outputs().forEach(name -> addOutput(name, name, true));
+			showOutputs(source, source.outputs().stream().map(name -> new Candidate(name,
+					"", source.expand(), source.expand() ? "" : null, false)).toList());
 		}
 	}
 }

@@ -92,6 +92,13 @@ public final class MacroCompiler {
 		return List.copyOf(results);
 	}
 
+	/** Whether the sample identifies a single, non-list output type. */
+	public static boolean canExpand(GeoElement output) {
+		return output instanceof GeoList list && list.size() > 0
+				&& list.getElementType() != GeoClass.DEFAULT
+				&& list.getElementType() != GeoClass.LIST;
+	}
+
 	public static Macro compile(Kernel kernel, MacroSource source) throws MacroException {
 		return new MacroCompiler(kernel, source).finish(source);
 	}
@@ -128,12 +135,10 @@ public final class MacroCompiler {
 			macro.setInputRestriction(inputs.size() - 1, MacroInput.points(minimum));
 		}
 		if (source.expand()) {
-			if (macro.getMacroOutput().length != 1
-					|| !(macro.getMacroOutput()[0] instanceof GeoList list)
-					|| list.size() == 0 || list.getElementType() == GeoClass.DEFAULT
-					|| list.getElementType() == GeoClass.LIST) {
-				throw new MacroException("Select one nonempty list of a single element type");
+			if (macro.getMacroOutput().length != 1 || !canExpand(macro.getMacroOutput()[0])) {
+				throw new MacroException(kernel.getLocalization().getMenu("Tool.ExpandRequirement"));
 			}
+			GeoList list = (GeoList) macro.getMacroOutput()[0];
 			macro.setExpandedType(list.get(0).getXMLTypeString());
 		}
 		macro.setSource(source);
