@@ -67,6 +67,106 @@ class MacroSignaturesTest extends BaseUnitTest {
 	private DialogManager dialogManager;
 
 	@Test
+	void expandedLinesAreIndependentOutputsOfOneInvocation() throws Exception {
+		var source = new MacroSource(List.of(new MacroSource.Parameter("P", "Points(3)", "", "")),
+				"n=Length(P)\nL=Sequence(Line(P(i),P(Mod(i,n)+1)),i,1,n)", List.of("L"), true);
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setCommandName("RingLines");
+		tool.setUseDefaultOutputStyle(true);
+		getKernel().addMacro(tool);
+		getApp().updateCommandDictionary();
+		var preset = tool.getSharedOutputStyle(getConstruction().getConstructionDefaults());
+		preset.setLineThickness(7);
+		add("A=(0,0)");
+		add("B=(3,0)");
+		add("C=(3,2)");
+		add("D=(0,2)");
+		add("E=(1,3)");
+		add("F=(2,4)");
+		assertEquals(3, evaluate("RingLines(A,B,C)").length);
+		GeoElement[] lines = evaluate("RingLines(A,B,C,D)");
+		assertEquals(4, lines.length);
+		for (var line : lines) {
+			assertTrue(line.isGeoLine());
+			assertTrue(line.isEuclidianVisible());
+			assertSame(lines[0].getParentAlgorithm(), line.getParentAlgorithm());
+			assertEquals(7, line.getLineThickness());
+		}
+		String first = lines[0].getLabelSimple();
+		String second = lines[1].getLabelSimple();
+		GeoPoint point = add("Q=Point(" + first + ")");
+		assertSame(lines[0], point.getPath());
+		lines[1].setObjColor(GColor.RED);
+		assertEquals(6, evaluate("RingLines(A,B,C,D,E,F)").length);
+		var api = getApp().getGgbApi();
+		api.setCoords("A", -1, 1);
+		assertSame(lines[0], getKernel().lookupLabel(first));
+		assertSame(lines[0], point.getPath());
+		assertEquals(GColor.RED, lines[1].getObjectColor());
+		api.setBase64(api.getBase64());
+		assertEquals(source, getKernel().getMacro("RingLines").getSource());
+		assertSame(getKernel().lookupLabel(first),
+				((GeoPoint) getKernel().lookupLabel("Q")).getPath());
+		assertEquals(GColor.RED, getKernel().lookupLabel(second).getObjectColor());
+		getKernel().lookupLabel(second).remove();
+		assertNull(getKernel().lookupLabel(first));
+		assertNull(getKernel().lookupLabel("Q"));
+		assertTrue(getKernel().lookupLabel("A").isDefined());
+	}
+
+	@Test
+	void expandedOutputSlotsSurviveShrinkAndRegrowth() throws Exception {
+		var source = new MacroSource(List.of(new MacroSource.Parameter("n", "3", "", "")),
+				"L=Sequence((i,i^2),i,1,n)", List.of("L"), true);
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setCommandName("MyPoints");
+		getKernel().addMacro(tool);
+		getApp().updateCommandDictionary();
+		add("m=3");
+		var points = evaluate("MyPoints(m)");
+		assertEquals(3, points.length);
+		var algo = points[0].getParentAlgorithm();
+		var api = getApp().getGgbApi();
+		api.setValue("m", 5);
+		assertEquals(5, algo.getOutputLength());
+		var fifth = algo.getOutput(4);
+		assertTrue(fifth.isLabelSet());
+		api.setValue("m", 2);
+		assertFalse(fifth.isDefined());
+		api.setValue("m", 5);
+		assertSame(fifth, algo.getOutput(4));
+		assertEquals(25, ((GeoPoint) fifth).inhomY, 1E-8);
+		String name = fifth.getLabelSimple();
+		api.setValue("m", 2);
+		api.setBase64(api.getBase64());
+		assertFalse(getKernel().lookupLabel(name).isDefined());
+		api.setValue("m", 5);
+		assertEquals(25, ((GeoPoint) getKernel().lookupLabel(name)).inhomY, 1E-8);
+	}
+
+	@Test
+	void expandedToolRoundTripsAndRejectsMixedElements() throws Exception {
+		var params = List.of(new MacroSource.Parameter("A", "(1,2)", "", ""));
+		var invalid = new MacroSource(params, "L={A,x(A)}", List.of("L"), true);
+		org.junit.jupiter.api.Assertions.assertThrows(
+				org.geogebra.common.kernel.MacroException.class,
+				() -> MacroCompiler.compile(getKernel(), invalid));
+		var source = new MacroSource(params, "L={A,A}", List.of("L"), true);
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setCommandName("Twice");
+		getKernel().addMacro(tool);
+		byte[] saved = exportTool(tool);
+		getKernel().removeMacro(tool);
+		importTool(saved);
+		var restored = getKernel().getMacro("Twice");
+		assertEquals(source, restored.getSource());
+		var result = getKernel().useMacro(null, restored, new GeoElement[]{add("P=(4,5)")});
+		assertEquals(2, result.length);
+		assertNotSame(result[0], result[1]);
+		assertEquals(4, ((GeoPoint) result[1]).inhomX, 1E-8);
+	}
+
+	@Test
 	void collectPointsUntilFirstPointClicked() throws Exception {
 		var source = new MacroSource(List.of(new MacroSource.Parameter("P", "Points(3)", "", "")),
 				"n=Length(P)\nL=Sequence(Line(P(i),P(Mod(i,n)+1)),i,1,n)", List.of("L"));

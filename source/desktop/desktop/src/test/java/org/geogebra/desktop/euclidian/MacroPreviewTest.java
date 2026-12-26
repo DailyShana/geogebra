@@ -52,10 +52,20 @@ import org.junit.jupiter.api.Test;
 class MacroPreviewTest extends BaseUnitTest {
 	@Test
 	void previewClosingLinesDoesNotChangeDocument() throws Exception {
+		checkClosingLinesPreview(false);
+	}
+
+	@Test
+	void previewExpandedLinesDoesNotChangeDocument() throws Exception {
+		checkClosingLinesPreview(true);
+	}
+
+	private void checkClosingLinesPreview(boolean expand) throws Exception {
 		var source = new MacroSource(java.util.List.of(
 				new MacroSource.Parameter("P", "Points(3)", "", "")),
-				"n=Length(P)\nL=Sequence(Line(P(i),P(Mod(i,n)+1)),i,1,n)", java.util.List.of("L"));
+				"n=Length(P)\nL=Sequence(Line(P(i),P(Mod(i,n)+1)),i,1,n)", java.util.List.of("L"), expand);
 		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setUseDefaultOutputStyle(expand);
 		getKernel().addMacro(tool);
 		var view = getApp().getEuclidianView1();
 		view.setCoordSystem(250, 250, 50, 50);

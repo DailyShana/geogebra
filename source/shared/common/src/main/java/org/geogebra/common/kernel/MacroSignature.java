@@ -168,6 +168,8 @@ public final class MacroSignature {
 		var list = new org.geogebra.common.kernel.algos.AlgoDependentList(
 				selected[last].getConstruction(), points, false);
 		list.useExactElements();
+		// The anonymous list is already serialized inline in the macro command.
+		list.setPrintedInXML(false);
 		GeoElement[] args = Arrays.copyOf(selected, size());
 		args[last] = list.getGeoList();
 		return args;

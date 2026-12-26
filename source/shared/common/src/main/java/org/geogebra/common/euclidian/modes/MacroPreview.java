@@ -160,8 +160,12 @@ public final class MacroPreview implements Previewable {
 				output.setEuclidianVisible(false);
 			}
 			if (tool.usesDefaultOutputStyle()) {
-				GeoElement preset = defaults.getMacroOutputStyle(source.getMacroOutput()[i]);
-				if (preset != null) {
+				GeoElement preset = defaults.getMacroOutputStyle(source.getOutputPrototypes()[i]);
+				if (preset != null && source.expandsOutput() && output instanceof GeoList list) {
+					for (int j = 0; j < list.size(); j++) {
+						list.get(j).applyDrawingStyle(preset);
+					}
+				} else if (preset != null) {
 					output.applyDrawingStyle(preset);
 				}
 			}
