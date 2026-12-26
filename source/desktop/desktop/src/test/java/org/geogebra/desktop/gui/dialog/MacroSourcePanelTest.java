@@ -75,6 +75,26 @@ class MacroSourcePanelTest extends BaseUnitTest {
 	}
 
 	@Test
+	void outputModeStaysBesideItsLabelAtPreferredHeight() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			var panel = panel(RING);
+			var list = box(panel, "L");
+			list.doClick(0);
+			var combo = mode(list);
+			var row = list.getParent();
+			for (float size : new float[]{14, 24}) {
+				combo.setFont(combo.getFont().deriveFont(size));
+				list.setFont(list.getFont().deriveFont(size));
+				row.setSize(row.getPreferredSize().width + 500, 150);
+				row.doLayout();
+				assertEquals(combo.getPreferredSize().height, combo.getHeight());
+				int gap = combo.getX() - list.getX() - list.getWidth();
+				assertTrue(gap > 0 && gap <= 12);
+			}
+		});
+	}
+
+	@Test
 	void expandOnlyOneListAndRememberDraftChoice() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
 			var panel = panel(RING);

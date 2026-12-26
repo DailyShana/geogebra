@@ -17,6 +17,7 @@
 package org.geogebra.desktop.gui.dialog;
 
 import java.awt.BorderLayout;
+import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
@@ -148,7 +149,9 @@ final class MacroSourcePanel extends JPanel {
 			}
 		});
 		result.add(check, BorderLayout.NORTH);
-		result.add(new JScrollPane(outputs));
+		JPanel outputArea = new JPanel(new BorderLayout());
+		outputArea.add(outputs, BorderLayout.PAGE_START);
+		result.add(new JScrollPane(outputArea));
 		add(result);
 		parameters.addTableModelListener(e -> refresh.run());
 	}
@@ -171,7 +174,7 @@ final class MacroSourcePanel extends JPanel {
 		JCheckBox box = new JCheckBox(candidate.name() + "   " + type, selected);
 		box.setName(candidate.name());
 		box.addActionListener(e -> updateOutputControls());
-		JPanel row = new JPanel(new BorderLayout(6, 0));
+		JPanel row = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 2));
 		row.add(box);
 		JComboBox<String> mode = null;
 		if (candidate.list()) {
@@ -182,7 +185,7 @@ final class MacroSourcePanel extends JPanel {
 			if (candidate.element() == null) {
 				mode.setToolTipText(loc.getMenu("Tool.ExpandRequirement"));
 			}
-			row.add(mode, BorderLayout.LINE_END);
+			row.add(mode);
 		}
 		rows.add(new OutputRow(candidate, box, mode));
 		outputs.add(row);
