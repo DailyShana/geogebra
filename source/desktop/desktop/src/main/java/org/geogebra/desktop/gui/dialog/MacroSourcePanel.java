@@ -39,6 +39,7 @@ import org.geogebra.desktop.main.AppD;
 
 /** Editable examples specify parameter names and types without changing the drawing. */
 final class MacroSourcePanel extends JPanel {
+	private boolean expand;
 	private final DefaultTableModel parameters;
 	private final JTable table;
 	private final JTextArea code = new JTextArea(6, 32);
@@ -146,10 +147,11 @@ final class MacroSourcePanel extends JPanel {
 			args.add(new MacroSource.Parameter(cell(i, 0), cell(i, 1), cell(i, 2), cell(i, 3)));
 		}
 		return new MacroSource(args, code.getText(), checks.stream().filter(JCheckBox::isSelected)
-				.map(JCheckBox::getName).toList());
+				.map(JCheckBox::getName).toList(), expand);
 	}
 
 	void load(MacroSource source) {
+		expand = source != null && source.expand();
 		parameters.setRowCount(0);
 		clearOutputs();
 		code.setText(source == null ? "" : source.commands());

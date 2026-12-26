@@ -22,7 +22,9 @@ import java.util.List;
 import org.geogebra.common.kernel.commands.Commands;
 import org.geogebra.common.kernel.commands.EvalInfo;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoList;
 import org.geogebra.common.main.MyError;
+import org.geogebra.common.plugin.GeoClass;
 
 /** Build a normal tool in a private construction, using explicit example inputs. */
 public final class MacroCompiler {
@@ -124,6 +126,15 @@ public final class MacroCompiler {
 		}
 		if (minimum > 0) {
 			macro.setInputRestriction(inputs.size() - 1, MacroInput.points(minimum));
+		}
+		if (source.expand()) {
+			if (macro.getMacroOutput().length != 1
+					|| !(macro.getMacroOutput()[0] instanceof GeoList list)
+					|| list.size() == 0 || list.getElementType() == GeoClass.DEFAULT
+					|| list.getElementType() == GeoClass.LIST) {
+				throw new MacroException("Select one nonempty list of a single element type");
+			}
+			macro.setExpandedType(list.get(0).getXMLTypeString());
 		}
 		macro.setSource(source);
 		return macro;

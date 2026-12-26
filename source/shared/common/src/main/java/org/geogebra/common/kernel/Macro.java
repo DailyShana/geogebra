@@ -64,6 +64,21 @@ public class Macro {
 	private GeoElement[] macroOutput; // input and output objects
 	private String[] macroInputLabels;
 	private MacroSource source;
+	private GeoElement expandedPrototype;
+
+	/** The prototype belongs to the definition, independent of the last invocation's size. */
+	public void setExpandedType(String type) {
+		expandedPrototype = kernel.createGeoElement(macroCons, type);
+	}
+
+	public boolean expandsOutput() {
+		return expandedPrototype != null;
+	}
+
+	public GeoElement[] getOutputPrototypes() {
+		return expandsOutput() ? new GeoElement[]{expandedPrototype} : macroOutput;
+	}
+
 
 	public MacroSource getSource() {
 		return source;
@@ -837,6 +852,7 @@ public class Macro {
 					? signature.withTool(old.implementation()) : signature);
 		}
 		initMacro(construction, draft.macroInputLabels, draft.macroOutputLabels);
+		expandedPrototype = draft.expandedPrototype;
 		setSource(draft.source);
 		inputRestrictions = draft.inputRestrictions.clone();
 		prompts = draft.prompts.clone();
@@ -844,9 +860,11 @@ public class Macro {
 	}
 
 	private static boolean compatible(MacroSignature previous, MacroSignature replacement) {
-		GeoElement[] before = previous.getTool().macroOutput;
-		GeoElement[] after = replacement.getTool().macroOutput;
-		return previous.hasSameTypes(replacement) && before.length == after.length
+		GeoElement[] before = previous.getTool().getOutputPrototypes();
+		GeoElement[] after = replacement.getTool().getOutputPrototypes();
+		return previous.hasSameTypes(replacement)
+				&& previous.getTool().expandsOutput() == replacement.getTool().expandsOutput()
+				&& before.length == after.length
 				&& IntStream.range(0, before.length)
 						.allMatch(i -> before[i].getGeoClassType() == after[i].getGeoClassType());
 	}
@@ -1245,6 +1263,10 @@ public class Macro {
 		sb.endTag();
 
 		// add output labels
+		if (expandsOutput()) {
+			sb.startTag("macroExpand").attr("slot", 0)
+					.attr("type", expandedPrototype.getXMLTypeString()).endTag();
+		}
 		sb.startTag("macroOutput");
 		for (int i = 0; i < macroOutputLabels.length; i++) {
 			// attribute name is output no.
@@ -1368,7 +1390,7 @@ public class Macro {
 			return null;
 		}
 		List<GeoElement> outputs = getSignatures().stream()
-				.flatMap(signature -> Arrays.stream(signature.getTool().getMacroOutput())).toList();
+				.flatMap(signature -> Arrays.stream(signature.getTool().getOutputPrototypes())).toList();
 		if (outputs.isEmpty()) {
 			return null;
 		}

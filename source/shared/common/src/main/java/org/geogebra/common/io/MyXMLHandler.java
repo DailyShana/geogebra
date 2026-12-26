@@ -165,6 +165,7 @@ public class MyXMLHandler implements DocHandler {
 	private String macroInputRestrictions;
 	private final Map<Integer, MacroPrompt> macroPrompts = new HashMap<>();
 	private String[] macroOutputLabels;
+	private String expandedType;
 	private String importedMacroName;
 	private final Map<String, Macro> importedMacros = new HashMap<>();
 	private final ArrayList<SavedSignature> legacySignatures = new ArrayList<>();
@@ -760,6 +761,8 @@ public class MyXMLHandler implements DocHandler {
 			sourceLines.add(attrs.get("text"));
 		} else if ("macroInput".equals(eName)) {
 			macroInputLabels = getAttributeStrings(attrs);
+		} else if ("macroExpand".equals(eName) && "0".equals(attrs.get("slot"))) {
+			expandedType = attrs.get("type");
 		} else if ("macroOutput".equals(eName)) {
 			macroOutputLabels = getAttributeStrings(attrs);
 		} else if ("macroPrompt".equals(eName)) {
@@ -2588,6 +2591,7 @@ public class MyXMLHandler implements DocHandler {
 			macroInputRestrictions = attrs.get("inputRestrictions");
 			macroPrompts.clear();
 			sourceParameters.clear();
+			expandedType = null;
 			sourceLines.clear();
 			importedMacroName = StringUtil.toLowerCaseUS(cmdName);
 			String toolName = attrs.get("toolName");
@@ -2634,9 +2638,13 @@ public class MyXMLHandler implements DocHandler {
 	private void endMacro() {
 		// cons now holds a reference to the macroConstruction
 		macro.initMacro(cons, macroInputLabels, macroOutputLabels);
+		if (expandedType != null && macroOutputLabels.length == 1
+				&& macro.getMacroOutput()[0].isGeoList()) {
+			macro.setExpandedType(expandedType);
+		}
 		if (!sourceLines.isEmpty() && sourceParameters.size() == macroInputLabels.length) {
 			macro.setSource(new MacroSource(sourceParameters, String.join("\n", sourceLines),
-					java.util.Arrays.asList(macroOutputLabels)));
+					java.util.Arrays.asList(macroOutputLabels), macro.expandsOutput()));
 		}
 		macroPrompts.forEach((slot, prompt) -> {
 			try {

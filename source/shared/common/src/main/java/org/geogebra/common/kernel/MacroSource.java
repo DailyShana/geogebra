@@ -19,7 +19,12 @@ package org.geogebra.common.kernel;
 import java.util.List;
 
 /** Authoring data only. Loading a tool never evaluates its source. */
-public record MacroSource(List<Parameter> parameters, String commands, List<String> outputs) {
+public record MacroSource(List<Parameter> parameters, String commands, List<String> outputs,
+		boolean expand) {
+	public MacroSource(List<Parameter> parameters, String commands, List<String> outputs) {
+		this(parameters, commands, outputs, false);
+	}
+
 	public record Parameter(String name, String sample, String prompt, String initial) {
 	}
 
