@@ -45,7 +45,9 @@ import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.geos.GeoPolygon;
 import org.geogebra.common.kernel.geos.GeoVector;
 import org.geogebra.common.kernel.geos.LabelManager;
+import org.geogebra.common.kernel.kernelND.GeoConicND;
 import org.geogebra.common.kernel.kernelND.GeoElementND;
+import org.geogebra.common.kernel.kernelND.GeoLineND;
 import org.geogebra.common.kernel.kernelND.GeoPointND;
 import org.geogebra.common.util.debug.Log;
 
@@ -64,6 +66,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 	// macro construction, its input and output used by this algo
 	private GeoElement[] macroInput;
 	private GeoElement[] macroOutput;
+	private final ArrayList<Runnable> incidenceCleanup;
 
 	// maps macro geos to algo geos
 	private HashMap<GeoElementND, GeoElement> macroToAlgoMap;
@@ -110,6 +113,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		super(cons, add);
 
 		this.input = input;
+		incidenceCleanup = add ? new ArrayList<>() : null;
 		bindImplementation(macro);
 
 		// register algorithm with macro
@@ -168,6 +172,7 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		if (removed) {
 			return;
 		}
+		clearIncidences();
 		macro.getOwner().unregisterAlgorithm(this);
 		super.remove();
 	}
@@ -410,6 +415,8 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		for (int i = 0; i < macroOutput.length; i++) {
 			map(macroOutput[i], getOutput(i));
 		}
+		// Only public inputs and outputs are mapped here, before private helpers are copied.
+		initIncidences();
 		// SPECIAL REFERENCES of output
 		// make sure all algo-output objects reference objects in their own
 		// construction
@@ -417,6 +424,82 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		// objects twice
 		for (int i = 0; i < macroOutput.length; i++) {
 			initSpecialReferences(macroOutput[i], getOutput(i));
+		}
+	}
+
+	private void clearIncidences() {
+		if (incidenceCleanup != null) {
+			incidenceCleanup.forEach(Runnable::run);
+			incidenceCleanup.clear();
+		}
+	}
+
+	/**
+	 * Copy each direction separately. Defining points may only reference their line,
+	 * while a semicircle records its endpoints only on the arc.
+	 */
+	private void initIncidences() {
+		if (incidenceCleanup == null) {
+			return;
+		}
+		clearIncidences();
+		for (var entry : macroToAlgoMap.entrySet()) {
+			GeoElementND source = entry.getKey();
+			GeoElement target = entry.getValue();
+			if (source instanceof GeoPointND point && target instanceof GeoPointND mapped
+					&& point.getIncidenceList() != null) {
+				for (GeoElement geo : point.getIncidenceList()) {
+					GeoElement other = mappedIncidence(source, geo);
+					if (other != null && (mapped.getIncidenceList() == null
+							|| !mapped.getIncidenceList().contains(other))) {
+						// addIncidence always registers the reverse link on conics.
+						if (other instanceof GeoConicND conic) {
+							registerConicPoint(conic, mapped);
+						}
+						// Line membership is copied separately from the line's own list.
+						mapped.addIncidence(other, true);
+						incidenceCleanup.add(() -> mapped.getIncidenceList().remove(other));
+					}
+				}
+			} else if (source instanceof GeoLineND line && target instanceof GeoLineND mapped
+					&& line.getPointsOnLine() != null) {
+				for (GeoPointND point : line.getPointsOnLine()) {
+					if (mappedIncidence(source, point) instanceof GeoPointND other) {
+						registerLinePoint(mapped, other);
+					}
+				}
+			} else if (source instanceof GeoConicND conic && target instanceof GeoConicND mapped
+					&& conic.getPointsOnConic() != null) {
+				for (GeoPointND point : conic.getPointsOnConic()) {
+					if (mappedIncidence(source, point) instanceof GeoPointND other) {
+						registerConicPoint(mapped, other);
+					}
+				}
+			}
+		}
+	}
+
+	private GeoElement mappedIncidence(GeoElementND source, GeoElementND other) {
+		// Two inputs need not have the same relationship as in the sample construction.
+		return isMacroInputObject(source) && isMacroInputObject(other)
+				? null : macroToAlgoMap.get(other);
+	}
+
+	private void registerLinePoint(GeoLineND line, GeoPointND point) {
+		// A 2D line stores GeoPoint instances only.
+		if (line instanceof GeoLine && !(point instanceof GeoPoint)) {
+			return;
+		}
+		if (line.getPointsOnLine() == null || !line.getPointsOnLine().contains(point)) {
+			line.addPointOnLine(point);
+			incidenceCleanup.add(() -> line.removePointOnLine(point));
+		}
+	}
+
+	private void registerConicPoint(GeoConicND conic, GeoPointND point) {
+		if (conic.getPointsOnConic() == null || !conic.getPointsOnConic().contains(point)) {
+			conic.addPointOnConic(point);
+			incidenceCleanup.add(() -> conic.removePointOnConic(point));
 		}
 	}
 
@@ -536,6 +619,13 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 			return;
 		}
 
+		if (incidenceCleanup != null) {
+			// Keep private helper copies without replacing points added by later constructions.
+			for (GeoPointND point : macroPoints) {
+				registerConicPoint(conic, (GeoPointND) getAlgoGeo(point));
+			}
+			return;
+		}
 		int size = macroPoints.size();
 		ArrayList<GeoPointND> points = new ArrayList<>(size);
 		for (int i = 0; i < size; i++) {

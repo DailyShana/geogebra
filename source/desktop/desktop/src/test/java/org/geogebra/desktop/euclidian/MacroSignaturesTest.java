@@ -36,6 +36,7 @@ import org.geogebra.common.BaseUnitTest;
 import org.geogebra.common.awt.GColor;
 import org.geogebra.common.euclidian.EuclidianController;
 import org.geogebra.common.euclidian.Hits;
+import org.geogebra.common.euclidian.LineDisplayRange;
 import org.geogebra.common.euclidian.event.PointerEventType;
 import org.geogebra.common.euclidian.modes.MacroPreview;
 import org.geogebra.common.gui.dialog.handler.NumberInputHandler;
@@ -50,7 +51,9 @@ import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.ModeSetter;
 import org.geogebra.common.kernel.StringTemplate;
 import org.geogebra.common.kernel.algos.AlgoMacro;
+import org.geogebra.common.kernel.geos.GeoConic;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoLine;
 import org.geogebra.common.kernel.geos.GeoNumberValue;
 import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.kernelND.GeoElementND;
@@ -63,6 +66,95 @@ import org.junit.jupiter.api.Test;
 
 class MacroSignaturesTest extends BaseUnitTest {
 	private DialogManager dialogManager;
+
+	@Test
+	void eachInvocationOwnsOnlyItsIntersectionOnTheInputCircle() throws Exception {
+		GeoConic circle = add("c=Circle((0,0),3)");
+		GeoLine line = add("f: y=1");
+		GeoPoint original = add("A=Point(c)");
+		GeoPoint sample = add("B=Intersect(c,f,1)");
+		tool("CircleHit", new GeoElement[]{circle, line}, sample);
+		sample.remove();
+
+		GeoPoint first = add("C=CircleHit(c,f)");
+		GeoPoint second = add("D=CircleHit(c,f)");
+		assertTrue(first.getIncidenceList().contains(circle));
+		assertTrue(first.getIncidenceList().contains(line));
+		assertTrue(circle.getPointsOnConic().contains(first));
+		first.remove();
+		assertFalse(circle.getPointsOnConic().contains(first));
+		assertFalse(line.getPointsOnLine().contains(first));
+		assertTrue(circle.getPointsOnConic().contains(second));
+		assertTrue(circle.getPointsOnConic().contains(original));
+	}
+
+	@Test
+	void outputCircleAndSemicircleRetainTheirDifferentEndpointRegistrations() throws Exception {
+		GeoPoint a = add("A=(0,0)");
+		GeoPoint b = add("B=(2,0)");
+		tool("RoundPair", new GeoElement[]{a, b}, add("c=Circle(A,B)"),
+				add("d=Semicircle(A,B)"));
+		GeoPoint x = add("X=(3,1)");
+		GeoPoint y = add("Y=(4,2)");
+		GeoElement[] result = evaluate("RoundPair(X,Y)");
+		GeoConic circle = (GeoConic) result[0];
+		GeoConic arc = (GeoConic) result[1];
+		assertTrue(y.getIncidenceList().contains(circle));
+		assertTrue(circle.getPointsOnConic().contains(y));
+		assertTrue(arc.getPointsOnConic().containsAll(List.of(x, y)));
+		assertTrue(x.getIncidenceList() == null || x.getIncidenceList().isEmpty());
+		assertFalse(y.getIncidenceList().contains(arc));
+		circle.remove();
+		assertFalse(y.getIncidenceList().contains(circle));
+	}
+
+	@Test
+	void outputPointRecordsItsInputFunction() throws Exception {
+		GeoElement f = add("f(x)=x^2");
+		GeoPoint a = add("A=(1,2)");
+		tool("ProjectOnGraph", f, a, "ClosestPoint(f,A)");
+		GeoPoint point = add("B=ProjectOnGraph(f,A)");
+		assertTrue(point.getIncidenceList().contains(f));
+	}
+
+	@Test
+	void parallelAndIntersectionLimitBothLinesAcrossReloadAndRemoval() throws Exception {
+		var view = getApp().getEuclidianView1();
+		var api = getApp().getGgbApi();
+		var preset = (GeoLine) getConstruction().getConstructionDefaults()
+				.getDefaultGeo(ConstructionDefaults.DEFAULT_LINE);
+		preset.setDisplayRangeLimited(true);
+		preset.setExtensionPercent(0);
+		GeoElement f = add("f: y=0");
+		add("C=(-1,3)");
+		add("D=(-1,1)");
+		GeoLine g = add("g=Line(C,D)");
+		GeoPoint e = add("E=(2,2)");
+		GeoLine sample = add("h=Line(E,f)");
+		GeoPoint intersection = add("F=Intersect(h,g)");
+		Macro tool = tool("MakeParallel", new GeoElement[]{f, e, g}, sample, intersection);
+		tool.setUseDefaultOutputStyle(true);
+		sample.remove();
+
+		GeoElement[] result = evaluate("MakeParallel(f,E,g)");
+		GeoLine line = (GeoLine) result[0];
+		String lineName = line.getLabelSimple();
+		String pointName = result[1].getLabelSimple();
+		assertSame(e, line.getStartPoint());
+		assertNull(line.getEndPoint());
+		assertEquals(new LineDisplayRange(-1, 2, 2, 2), LineDisplayRange.of(line, view));
+		api.setCoords("E", 2, 5);
+		assertEquals(new LineDisplayRange(-1, 5, -1, 1), LineDisplayRange.of(g, view));
+		assertEquals(new LineDisplayRange(-1, 5, 2, 5), LineDisplayRange.of(line, view));
+		api.setBase64(api.getBase64());
+		GeoLine restored = (GeoLine) lookup(lineName);
+		GeoLine other = (GeoLine) lookup("g");
+		assertEquals(new LineDisplayRange(-1, 5, 2, 5), LineDisplayRange.of(restored, view));
+		assertTrue(other.getPointsOnLine().contains(lookup(pointName)));
+		restored.remove();
+		assertTrue(other.getPointsOnLine().isEmpty());
+		assertEquals(new LineDisplayRange(-1, 3, -1, 1), LineDisplayRange.of(other, view));
+	}
 
 	@Override
 	public AppCommon createAppCommon() {

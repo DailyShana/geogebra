@@ -16,6 +16,8 @@
 
 package org.geogebra.common.kernel.kernelND;
 
+import java.util.List;
+
 import org.geogebra.common.kernel.LinearEquationRepresentable;
 import org.geogebra.common.kernel.arithmetic.ExpressionValue;
 import org.geogebra.common.kernel.matrix.CoordMatrix;
@@ -136,6 +138,9 @@ public interface GeoLineND extends GeoDirectionND, LinearEquationRepresentable {
 	 * @return start point
 	 */
 	GeoPointND getStartPoint();
+
+	/** @return registered points on this line, or null if none were registered */
+	List<? extends GeoPointND> getPointsOnLine();
 
 	/**
 	 * Removes a point from list of points that are registered as points on this
