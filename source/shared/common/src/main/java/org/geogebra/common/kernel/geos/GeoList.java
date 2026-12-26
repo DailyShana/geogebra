@@ -358,6 +358,40 @@ public class GeoList extends GeoElement
 		return ret;
 	}
 
+	private boolean limitedLines;
+	private int extension = GeoLine.DEFAULT_EXTENSION_PERCENT;
+
+	@Override
+	public void applyDrawingStyle(GeoElement preset) {
+		super.applyDrawingStyle(preset);
+		if (preset instanceof GeoLine line && getElementType() == GeoClass.LINE) {
+			setLineRange(line.isDisplayRangeLimited(), line.getExtensionPercent());
+		}
+	}
+
+	public void setLineRange(boolean limited, int percent) {
+		limitedLines = limited;
+		extension = percent;
+		for (int i = 0; i < size(); i++) {
+			applyRange(get(i));
+		}
+	}
+
+	private void applyRange(GeoElement element) {
+		if (element instanceof GeoLine line && !line.isLabelSet()
+				&& line.getGeoClassType() == GeoClass.LINE) {
+			line.setDisplayRangeLimited(limitedLines);
+			line.setExtensionPercent(extension);
+		}
+	}
+
+	void appendLineRange(org.geogebra.common.io.XMLStringBuilder sb) {
+		if (limitedLines) {
+			sb.attr("limited", true);
+			sb.attr("extension", extension);
+		}
+	}
+
 	private void applyVisualStyle(final GeoElement geo) {
 
 		if (!geo.isLabelSet()) {
@@ -372,6 +406,9 @@ public class GeoList extends GeoElement
 				geo.removeColorFunction();
 			}
 
+			if (limitedLines) {
+				applyRange(geo);
+			}
 			geo.setLineThickness(getLineThickness());
 			geo.setLineType(getLineType());
 			geo.setLineOpacity(getLineOpacity());

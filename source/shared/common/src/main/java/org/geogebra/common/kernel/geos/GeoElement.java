@@ -1240,6 +1240,10 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 	 */
 	public void applyDrawingStyle(GeoElement preset) {
 		setColorVisualStyle(preset);
+		if (this instanceof GeoLine line && preset instanceof GeoLine source) {
+			line.setDisplayRangeLimited(source.isDisplayRangeLimited());
+			line.setExtensionPercent(source.getExtensionPercent());
+		}
 		setLineThickness(preset.getLineThickness());
 		setLineType(preset.getLineType());
 		setLineTypeHidden(preset.getLineTypeHidden());
@@ -4776,6 +4780,9 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 			if (line.getExtensionPercent() != GeoLine.DEFAULT_EXTENSION_PERCENT) {
 				sb.attr("extension", line.getExtensionPercent());
 			}
+		}
+		if (this instanceof GeoList list) {
+			list.appendLineRange(sb);
 		}
 		if (shouldSaveLineOpacity()) {
 			sb.attr("opacity", lineOpacity);

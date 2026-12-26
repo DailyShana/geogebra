@@ -1393,6 +1393,10 @@ public class ConsElementXMLHandler {
 				line.setExtensionPercent(extension == null ? GeoLine.DEFAULT_EXTENSION_PERCENT
 						: Integer.parseInt(extension));
 			}
+			if (geo instanceof GeoList list && attrs.containsKey("limited")) {
+				list.setLineRange("true".equals(attrs.get("limited")),
+						Integer.parseInt(attrs.getOrDefault("extension", "10")));
+			}
 			String drawArrows = attrs.get("drawArrow");
 			if (drawArrows != null && geo instanceof GeoLocus) {
 				((GeoLocus) geo).drawAsArrows(MyXMLHandler.parseBoolean(drawArrows));
