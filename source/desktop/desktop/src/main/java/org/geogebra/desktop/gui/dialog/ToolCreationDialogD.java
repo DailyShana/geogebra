@@ -71,6 +71,8 @@ import javax.swing.table.TableCellEditor;
 import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroSource;
+import org.geogebra.common.kernel.MacroCompiler;
 import org.geogebra.common.kernel.MacroException;
 import org.geogebra.common.kernel.MacroInput;
 import org.geogebra.common.kernel.MacroPrompt;
@@ -123,7 +125,13 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	private final Map<GeoElement, MacroInput> restrictions = new IdentityHashMap<>();
 	private final Map<GeoElement, MacroPrompt> prompts = new IdentityHashMap<>();
 
-	private record Draft(GeoElement[] inputs, GeoElement[] outputs,
+	private final MacroSignature edited;
+	private MacroSourcePanel editor;
+	private final javax.swing.JCheckBox commands = new javax.swing.JCheckBox();
+	private final java.awt.CardLayout cards = new java.awt.CardLayout();
+	private final JPanel forms = new JPanel(cards);
+
+	private record Draft(MacroSource source, GeoElement[] inputs, GeoElement[] outputs,
 			Map<GeoElement, MacroInput> restrictions, Map<GeoElement, MacroPrompt> prompts) {
 	}
 
@@ -132,14 +140,19 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	 * @param app Application to which this dialog belongs
 	 */
 	public ToolCreationDialogD(AppD app) {
+		this(app, app.getEditSignature());
+	}
+
+	ToolCreationDialogD(AppD app, MacroSignature edited) {
 		super(app.getFrame());
 		this.app = app;
+		this.edited = edited;
 		this.loc = app.getLocalization();
 		initLists();
 		drafts.add(captureDraft());
 		initGUI();
-		if (app.getEditSignature() != null) {
-			loadEditedSignature(app.getEditSignature());
+		if (edited != null) {
+			loadEditedSignature(edited);
 		}
 		refreshSignature();
 		signatures.setSelectedIndex(0);
@@ -162,7 +175,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		if (flag) {
 			// add all currently selected geos to output list
 			ArrayList<GeoElement> selGeos = app.getSelectionManager().getSelectedGeos();
-			if (app.getEditSignature() == null && outputList.isEmpty()) {
+			if (edited == null && outputList.isEmpty()) {
 				selGeos.forEach(outputList::addElement);
 			}
 
@@ -252,12 +265,13 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 
 	private Draft captureDraft() {
 		finishInputEdit();
-		return new Draft(toGeoElements(inputList), toGeoElements(outputList),
+		return new Draft(commands.isSelected() ? editor.read() : null,
+				toGeoElements(inputList), toGeoElements(outputList),
 				new IdentityHashMap<>(restrictions), new IdentityHashMap<>(prompts));
 	}
 
 	private boolean prepareSignatures() {
-		if (inputList.isEmpty()) {
+		if (!commands.isSelected() && inputList.isEmpty()) {
 			updateInputList();
 		}
 		drafts.set(activeDraft, captureDraft());
@@ -265,6 +279,11 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		for (int i = 0; i < drafts.size(); i++) {
 			Draft draft = drafts.get(i);
 			try {
+				if (draft.source() != null) {
+					prepared.add(MacroCompiler.compile(app.getKernel(), draft.source())
+							.getSignatures().get(0));
+					continue;
+				}
 				if (draft.inputs().length == 0 || draft.outputs().length == 0) {
 					throw new MacroException(loc.getMenu("Tool.SelectInputsAndOutputs"));
 				}
@@ -299,7 +318,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		if (!prepareSignatures()) {
 			return;
 		}
-		if (app.getEditSignature() != null) {
+		if (edited != null) {
 			saveEditedSignature();
 			return;
 		}
@@ -343,7 +362,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	}
 
 	private void saveEditedSignature() {
-		MacroSignature selected = app.getEditSignature();
+		MacroSignature selected = edited;
 		Macro owner = selected.getTool().getOwner();
 		Kernel targetKernel = owner.getKernel();
 		AppD target = (AppD) targetKernel.getApplication();
@@ -379,8 +398,10 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		target.updateToolBar();
 		target.setUnsaved();
 		closeDialog();
-		app.setSaved();
-		app.exit();
+		if (app != target) {
+			app.setSaved();
+			app.exit();
+		}
 	}
 
 	private List<Macro> signatureTargets() {
@@ -673,12 +694,12 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		JPanel overview = new JPanel(new BorderLayout(4, 4));
 		JPanel signatureActions = new JPanel(new FlowLayout(FlowLayout.LEADING));
 		signatureActions.add(new JLabel(loc.getMenu("Tool.InputSignatures")));
-		if (app.getEditSignature() == null) {
+		if (edited == null) {
 			JButton add = new JButton(loc.getMenu("Tool.AddSignature"));
 			JButton delete = new JButton(loc.getMenu("Delete"));
 			delete.setEnabled(false);
 			add.addActionListener(e -> {
-				drafts.add(new Draft(new GeoElement[0], new GeoElement[0], Map.of(), Map.of()));
+				drafts.add(new Draft(null, new GeoElement[0], new GeoElement[0], Map.of(), Map.of()));
 				signatureLabels.addElement(loc.getMenu("Tool.NewSignature"));
 				signatures.setSelectedIndex(drafts.size() - 1);
 				delete.setEnabled(true);
@@ -728,7 +749,16 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		};
 		lists.setResizeWeight(0.55);
 		lists.setBorder(null);
-		page.add(lists, BorderLayout.CENTER);
+		editor = new MacroSourcePanel(app, this::refreshSignature);
+		forms.add(lists, "canvas");
+		forms.add(editor, "commands");
+		commands.setText(loc.getMenu("Tool.Commands"));
+		commands.addActionListener(e -> {
+			cards.show(forms, commands.isSelected() ? "commands" : "canvas");
+			refreshSignature();
+		});
+		overview.add(commands, BorderLayout.SOUTH);
+		page.add(forms, BorderLayout.CENTER);
 		ListDataListener changes = new ListDataListener() {
 			@Override public void intervalAdded(ListDataEvent e) { refreshSignature(); }
 			@Override public void intervalRemoved(ListDataEvent e) { refreshSignature(); }
@@ -742,6 +772,9 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	private void loadDraft(Draft draft) {
 		finishInputEdit();
 		switchingDraft = true;
+		editor.load(draft.source());
+		commands.setSelected(draft.source() != null);
+		cards.show(forms, commands.isSelected() ? "commands" : "canvas");
 		inputList.clear();
 		outputList.clear();
 		refillChoices();
@@ -765,6 +798,14 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		namePanel.setFromMacro(implementation.getOwner());
 		Map<GeoElement, MacroInput> types = new IdentityHashMap<>();
 		Map<GeoElement, MacroPrompt> settings = new IdentityHashMap<>();
+		if (implementation.getSource() != null) {
+			Draft draft = new Draft(implementation.getSource(), new GeoElement[0],
+					new GeoElement[0], Map.of(), Map.of());
+			drafts.set(0, draft);
+			loadDraft(draft);
+			commands.setEnabled(false);
+			return;
+		}
 		GeoElement[] inputs = new GeoElement[signature.size()];
 		for (int i = 0; i < inputs.length; i++) {
 			inputs[i] = lookupSample(implementation.getMacroInput()[signature.slot(i)]);
@@ -775,7 +816,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		}
 		GeoElement[] outputs = Arrays.stream(implementation.getMacroOutput())
 				.map(this::lookupSample).filter(Objects::nonNull).toArray(GeoElement[]::new);
-		Draft draft = new Draft(Arrays.stream(inputs).filter(Objects::nonNull)
+		Draft draft = new Draft(implementation.getSource(), Arrays.stream(inputs).filter(Objects::nonNull)
 				.toArray(GeoElement[]::new), outputs, types, settings);
 		drafts.set(0, draft);
 		loadDraft(draft);
@@ -797,6 +838,9 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		String outputs = MacroSignature.describeOutputs(toGeoElements(outputList));
 		String label = inputs.isEmpty() && outputs.isEmpty() ? loc.getMenu("Tool.NewSignature")
 				: "(" + inputs + ") → " + outputs;
+		if (commands.isSelected()) {
+			label = loc.getMenu("Tool.Commands") + " " + editor.summary();
+		}
 		if (signatureLabels.size() <= activeDraft) {
 			signatureLabels.addElement(label);
 		} else {
@@ -848,7 +892,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 			}
 			btBack.setEnabled(metadata);
 			btNext.setText(metadata ? loc.getMenu("Finish") : loc.getMenu("Next") + " >");
-			addSignatureButton.setVisible(metadata && app.getEditSignature() == null
+			addSignatureButton.setVisible(metadata && edited == null
 					&& !signatureTargets().isEmpty());
 		});
 		btBack.setEnabled(false);
@@ -1275,7 +1319,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	 */
 	@Override
 	public void geoElementSelected(GeoElement geo, boolean addToSelection) {
-		if (tabbedPane.getSelectedIndex() == 0) {
+		if (!commands.isSelected() && tabbedPane.getSelectedIndex() == 0) {
 			if (selectInput.isSelected()) {
 				inputList.addElement(geo);
 			} else {

@@ -474,6 +474,10 @@ public class ToolManagerDialogD extends Dialog implements ToolManagerDialogListe
 	}
 
 	private void openSignature(Macro tool, MacroSignature signature) {
+		if (signature.getTool().getSource() != null) {
+			new ToolCreationDialogD(app, signature).setVisible(true);
+			return;
+		}
 		app.setWaitCursor();
 		try {
 			byte[] dependencies = app.getEditingDependencies(signature);
