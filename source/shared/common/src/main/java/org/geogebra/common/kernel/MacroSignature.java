@@ -231,14 +231,20 @@ public final class MacroSignature {
 
 	/** @return the input and output summary for the authoring and editing dialogs */
 	public String describeConstruction() {
-		return describe() + " → " + describeOutputs(tool.getMacroOutput());
+		return describe() + " → " + describeOutputs(tool.getOutputPrototypes())
+				+ (tool.expandsOutput() ? " ×N" : "");
 	}
 
 	/** @return a concise summary of the types of the selected outputs */
 	public static String describeOutputs(GeoElement[] geos) {
+		return describeOutputTypes(Arrays.stream(geos).map(GeoElement::translatedTypeString).toList());
+	}
+
+	/** Groups repeated type names in output order, including those in uncompiled drafts. */
+	public static String describeOutputTypes(List<String> types) {
 		Map<String, Integer> counts = new LinkedHashMap<>();
-		for (GeoElement geo : geos) {
-			counts.merge(geo.translatedTypeString(), 1, Integer::sum);
+		for (String name : types) {
+			counts.merge(name, 1, Integer::sum);
 		}
 		StringJoiner outputs = new StringJoiner(", ");
 		counts.forEach((type, count) -> outputs.add(count == 1 ? type : type + " ×" + count));

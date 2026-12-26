@@ -775,6 +775,12 @@ public class Macro {
 		return "";
 	}
 
+	/** Whether a call depends on the construction shared by this signature and its permutations. */
+	public boolean isBranchInUse(MacroSignature selected) {
+		return usingAlgos.stream().anyMatch(algo -> algo instanceof AlgoMacro call
+				&& call.getMacro().getBranchId() == selected.getTool().getBranchId());
+	}
+
 	private int nextBranchId() {
 		int id = branches.size() + 1;
 		while (branches.containsKey(id)) {
@@ -795,10 +801,8 @@ public class Macro {
 	public boolean replaceSignature(MacroSignature selected, Macro draft, boolean canvas)
 			throws MacroException {
 		MacroSignature replacement = draft.primarySignature;
-		if (!getSignatures().contains(selected) || usingAlgos.stream().anyMatch(algo ->
-				algo instanceof AlgoMacro call
-						&& call.getMacro().getBranchId() == selected.getTool().getBranchId())
-				&& !compatible(selected, replacement)) {
+		if (!getSignatures().contains(selected)
+				|| isBranchInUse(selected) && !compatible(selected, replacement)) {
 			return false;
 		}
 		List<MacroSignature> combined = getSignatures();

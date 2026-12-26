@@ -71,7 +71,6 @@ import javax.swing.table.TableCellEditor;
 import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.Macro;
-import org.geogebra.common.kernel.MacroSource;
 import org.geogebra.common.kernel.MacroCompiler;
 import org.geogebra.common.kernel.MacroException;
 import org.geogebra.common.kernel.MacroInput;
@@ -131,7 +130,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	private final java.awt.CardLayout cards = new java.awt.CardLayout();
 	private final JPanel forms = new JPanel(cards);
 
-	private record Draft(MacroSource source, GeoElement[] inputs, GeoElement[] outputs,
+	private record Draft(MacroSourcePanel.State editorState, GeoElement[] inputs, GeoElement[] outputs,
 			Map<GeoElement, MacroInput> restrictions, Map<GeoElement, MacroPrompt> prompts) {
 	}
 
@@ -265,7 +264,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 
 	private Draft captureDraft() {
 		finishInputEdit();
-		return new Draft(commands.isSelected() ? editor.read() : null,
+		return new Draft(commands.isSelected() ? editor.snapshot() : null,
 				toGeoElements(inputList), toGeoElements(outputList),
 				new IdentityHashMap<>(restrictions), new IdentityHashMap<>(prompts));
 	}
@@ -279,8 +278,8 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		for (int i = 0; i < drafts.size(); i++) {
 			Draft draft = drafts.get(i);
 			try {
-				if (draft.source() != null) {
-					prepared.add(MacroCompiler.compile(app.getKernel(), draft.source())
+				if (draft.editorState() != null) {
+					prepared.add(MacroCompiler.compile(app.getKernel(), draft.editorState().source())
 							.getSignatures().get(0));
 					continue;
 				}
@@ -361,6 +360,12 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		tool.setIconFileName(namePanel.getIconFileName());
 	}
 
+	private void showReplacementError(Macro owner, MacroSignature selected) {
+		boolean changingOutput = selected.getTool().expandsOutput() != newTool.expandsOutput();
+		app.showError(Errors.ToolCreationFailed, loc.getMenu(changingOutput && owner.isBranchInUse(selected)
+				? "Tool.OutputInUse" : "Tool.NotCompatible"));
+	}
+
 	private void saveEditedSignature() {
 		MacroSignature selected = edited;
 		Macro owner = selected.getTool().getOwner();
@@ -376,7 +381,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		boolean shown = owner.isShowInToolBar();
 		try {
 			if (!owner.replaceSignature(selected, newTool, namePanel.showInToolBar())) {
-				app.showError(Errors.ToolCreationFailed, loc.getMenu("Tool.NotCompatible"));
+				showReplacementError(owner, selected);
 				return;
 			}
 		} catch (MacroException e) {
@@ -483,7 +488,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 			app.showError(Errors.ToolCreationFailed, ex.getMessage());
 			return;
 		}
-		app.showError(Errors.ToolCreationFailed, loc.getMenu("Tool.NotCompatible"));
+		showReplacementError(macro, macro.getSignatures().get(0));
 	}
 
 	/**
@@ -772,8 +777,8 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 	private void loadDraft(Draft draft) {
 		finishInputEdit();
 		switchingDraft = true;
-		editor.load(draft.source());
-		commands.setSelected(draft.source() != null);
+		editor.load(draft.editorState());
+		commands.setSelected(draft.editorState() != null);
 		cards.show(forms, commands.isSelected() ? "commands" : "canvas");
 		inputList.clear();
 		outputList.clear();
@@ -799,7 +804,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		Map<GeoElement, MacroInput> types = new IdentityHashMap<>();
 		Map<GeoElement, MacroPrompt> settings = new IdentityHashMap<>();
 		if (implementation.getSource() != null) {
-			Draft draft = new Draft(implementation.getSource(), new GeoElement[0],
+			Draft draft = new Draft(MacroSourcePanel.State.from(implementation), new GeoElement[0],
 					new GeoElement[0], Map.of(), Map.of());
 			drafts.set(0, draft);
 			loadDraft(draft);
@@ -816,7 +821,7 @@ public class ToolCreationDialogD extends Dialog implements GeoElementSelectionLi
 		}
 		GeoElement[] outputs = Arrays.stream(implementation.getMacroOutput())
 				.map(this::lookupSample).filter(Objects::nonNull).toArray(GeoElement[]::new);
-		Draft draft = new Draft(implementation.getSource(), Arrays.stream(inputs).filter(Objects::nonNull)
+		Draft draft = new Draft(null, Arrays.stream(inputs).filter(Objects::nonNull)
 				.toArray(GeoElement[]::new), outputs, types, settings);
 		drafts.set(0, draft);
 		loadDraft(draft);

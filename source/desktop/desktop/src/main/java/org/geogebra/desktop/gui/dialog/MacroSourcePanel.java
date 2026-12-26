@@ -31,8 +31,10 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.table.DefaultTableModel;
 
+import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroCompiler;
 import org.geogebra.common.kernel.MacroException;
+import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.MacroSource;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoList;
@@ -60,6 +62,28 @@ final class MacroSourcePanel extends JPanel {
 			};
 			return new Candidate(geo.getLabelSimple(), geo.translatedTypeString(), geo.isGeoList(),
 					item == null ? null : item.translatedTypeString(), geometry);
+		}
+	}
+
+	/** Cache only display information, never the compiler's private construction. */
+	record State(MacroSource source, List<Candidate> candidates) {
+		static State from(Macro tool) {
+			MacroSource source = tool.getSource();
+			List<Candidate> results = new ArrayList<>();
+			for (GeoElement geo : tool.getMacroConstruction().getGeoSetConstructionOrder()) {
+				String name = geo.getLabelSimple();
+				if (name == null || source.parameters().stream().anyMatch(p -> p.name().equals(name))) {
+					continue;
+				}
+				if (tool.expandsOutput() && geo == tool.getMacroOutput()[0]) {
+					// The last invocation may have left the private list empty.
+					String type = tool.getOutputPrototypes()[0].translatedTypeString();
+					results.add(new Candidate(name, geo.translatedTypeString(), true, type, false));
+				} else {
+					results.add(Candidate.of(geo));
+				}
+			}
+			return new State(source, List.copyOf(results));
 		}
 	}
 
@@ -191,9 +215,21 @@ final class MacroSourcePanel extends JPanel {
 	String summary() {
 		List<String> names = new ArrayList<>();
 		for (int i = 0; i < parameters.getRowCount(); i++) {
-			names.add(cell(i, 0));
+			String sample = cell(i, 1);
+			names.add(sample.matches("Points[(][0-9]+[)]")
+					? loc.getMenu("Point") + "… (≥ " + sample.substring(7) : cell(i, 0));
 		}
-		return "(" + String.join(", ", names) + ")";
+		String inputs = "(" + String.join(", ", names) + ")";
+		List<String> types = new ArrayList<>();
+		for (OutputRow row : rows) {
+			if (row.check().isSelected()) {
+				if (row.expanded()) {
+					return inputs + " → " + row.candidate().element() + " ×N";
+				}
+				types.add(row.candidate().type());
+			}
+		}
+		return types.isEmpty() ? inputs : inputs + " → " + MacroSignature.describeOutputTypes(types);
 	}
 
 	private String cell(int row, int column) {
@@ -212,7 +248,12 @@ final class MacroSourcePanel extends JPanel {
 				.map(row -> row.candidate().name()).toList(), rows.stream().anyMatch(OutputRow::expanded));
 	}
 
-	void load(MacroSource source) {
+	State snapshot() {
+		return new State(read(), rows.stream().map(OutputRow::candidate).toList());
+	}
+
+	void load(State state) {
+		MacroSource source = state == null ? null : state.source();
 		parameters.setRowCount(0);
 		rows.clear();
 		outputs.removeAll();
@@ -221,8 +262,7 @@ final class MacroSourcePanel extends JPanel {
 			for (var p : source.parameters()) {
 				parameters.addRow(new Object[]{p.name(), p.sample(), p.prompt(), p.initial()});
 			}
-			showOutputs(source, source.outputs().stream().map(name -> new Candidate(name,
-					"", source.expand(), source.expand() ? "" : null, false)).toList());
+			showOutputs(source, state.candidates());
 		}
 	}
 }

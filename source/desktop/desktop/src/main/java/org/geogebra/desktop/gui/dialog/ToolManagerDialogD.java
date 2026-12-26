@@ -520,7 +520,9 @@ public class ToolManagerDialogD extends Dialog implements ToolManagerDialogListe
 					text += " [" + tool.getCommandName() + "]";
 				}
 				if (tool.getSignatures().size() == 1) {
-					text += " " + tool.getSignatures().get(0).describe();
+					MacroSignature signature = tool.getSignatures().get(0);
+					text += " " + (signature.getTool().getSource() == null
+							? signature.describe() : signature.describeConstruction());
 				}
 				setText(text);
 				setIcon(app.getMacroIcon(tool.getIconFileName(), null, ToolNameIconPanelD.ICON_SIZE));
