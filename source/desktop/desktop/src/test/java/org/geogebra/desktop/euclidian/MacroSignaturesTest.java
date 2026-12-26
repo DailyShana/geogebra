@@ -44,6 +44,8 @@ import org.geogebra.common.jre.headless.DialogManagerNoGui;
 import org.geogebra.common.jre.io.MyXMLioJre;
 import org.geogebra.common.kernel.ConstructionDefaults;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroCompiler;
+import org.geogebra.common.kernel.MacroSource;
 import org.geogebra.common.kernel.MacroInput;
 import org.geogebra.common.kernel.MacroPrompt;
 import org.geogebra.common.kernel.MacroSignature;
@@ -63,6 +65,16 @@ import org.junit.jupiter.api.Test;
 
 class MacroSignaturesTest extends BaseUnitTest {
 	private DialogManager dialogManager;
+
+	@Test
+	void commandSourceRoundTrip() throws Exception {
+		var source = new MacroSource(List.of(new MacroSource.Parameter("A", "(1,2)", "", ""),
+				new MacroSource.Parameter("B", "(3,1)", "", "")),
+				"M=Midpoint(A,B)\nc=Circle(M,A)", List.of("c"));
+		var tool = MacroCompiler.compile(getKernel(), source);
+		assertEquals(source, tool.copyForPreview().getSource());
+		assertTrue(getKernel().lookupLabel("M") == null);
+	}
 
 	@Override
 	public AppCommon createAppCommon() {

@@ -63,6 +63,24 @@ public class Macro {
 	private GeoElement[] macroInput;
 	private GeoElement[] macroOutput; // input and output objects
 	private String[] macroInputLabels;
+	private MacroSource source;
+
+	public MacroSource getSource() {
+		return source;
+	}
+
+	public void setSource(MacroSource source) {
+		this.source = source;
+		if (source != null) {
+			// A sample such as Circle((0,0),2) must not overwrite the caller's
+			// circle when the private construction recomputes its algorithms.
+			for (GeoElement input : macroInput) {
+				if (input.getParentAlgorithm() != null) {
+					macroCons.removeFromAlgorithmList(input.getParentAlgorithm());
+				}
+			}
+		}
+	}
 	private String[] macroOutputLabels;
 	private TestGeo[] inputTypes;
 	private MacroInput[] inputRestrictions;
@@ -771,6 +789,10 @@ public class Macro {
 			return false;
 		}
 		if (selected == primarySignature) {
+			if (draft.getSource() != null
+					&& MacroManager.withDependencies(draft.getUsedMacros()).contains(this)) {
+				return false;
+			}
 			replacePrimaryConstruction(draft);
 		} else {
 			Macro oldBranch = selected.getTool();
@@ -811,6 +833,7 @@ public class Macro {
 					? signature.withTool(old.implementation()) : signature);
 		}
 		initMacro(construction, draft.macroInputLabels, draft.macroOutputLabels);
+		setSource(draft.source);
 		inputRestrictions = draft.inputRestrictions.clone();
 		prompts = draft.prompts.clone();
 		embeddedDependencies = dependencies;
@@ -1200,6 +1223,16 @@ public class Macro {
 		}
 
 		// add input labels
+		if (source != null) {
+			for (var parameter : source.parameters()) {
+				sb.startTag("macroParameter").attr("name", parameter.name())
+						.attr("sample", parameter.sample()).attr("prompt", parameter.prompt())
+						.attr("initial", parameter.initial()).endTag();
+			}
+			for (String line : source.commands().split("\n", -1)) {
+				sb.startTag("macroLine").attr("text", line).endTag();
+			}
+		}
 		sb.startTag("macroInput");
 		for (int i = 0; i < macroInputLabels.length; i++) {
 			// attribute name is input no.
