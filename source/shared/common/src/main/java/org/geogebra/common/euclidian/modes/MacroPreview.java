@@ -29,6 +29,7 @@ import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.MacroException;
 import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoList;
 import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.geos.GeoVector;
 import org.geogebra.common.util.DoubleUtil;
@@ -63,20 +64,23 @@ public final class MacroPreview implements Previewable {
 	}
 
 	private static boolean endsWithPoint(MacroSignature signature) {
-		return signature.size() > 0 && signature.getTool().getMacroInput()[
-				signature.slot(signature.size() - 1)] instanceof GeoPoint
+		return signature.size() > 0 && (signature.minimumPoints() > 0 || signature.getTool().getMacroInput()[
+				signature.slot(signature.size() - 1)] instanceof GeoPoint)
 				&& Arrays.stream(signature.getTool().getMacroOutput())
-						.anyMatch(MacroPreview::isGeometry);
+						.anyMatch(geo -> geo.isGeoList() || isGeometry(geo));
 	}
 
 	private MacroSignature previewSignature() {
 		List<MacroSignature> candidates = tool.getSignatures().stream()
-				.filter(signature -> signature.matches(selected)).toList();
+				.filter(signature -> signature.matchesSelection(selected)).toList();
 		if (candidates.size() != 1) {
 			return null;
 		}
 		MacroSignature signature = candidates.get(0);
-		return selected.size() == signature.size() - 1 && endsWithPoint(signature)
+		int first = signature.size() - 1;
+		boolean ready = signature.minimumPoints() == 0 ? selected.size() == first
+				: selected.size() >= first && selected.size() - first + 1 >= signature.minimumPoints();
+		return ready && endsWithPoint(signature)
 				&& signature.getTool() != failedSource ? signature : null;
 	}
 
@@ -102,7 +106,7 @@ public final class MacroPreview implements Previewable {
 				source = target;
 			}
 			GeoElement[] inputs = preview.getMacroInput();
-			for (int i = 0; i < selected.size(); i++) {
+			for (int i = 0; i < signature.size() - 1; i++) {
 				GeoElement input = inputs[signature.slot(i)];
 				input.set(selected.get(i));
 				input.setRealLabel(selected.get(i).getLabelSimple());
@@ -110,8 +114,31 @@ public final class MacroPreview implements Previewable {
 					vector.setStartPoint(null);
 				}
 			}
-			((GeoPoint) inputs[signature.slot(selected.size())]).setCoords(
+			int first = signature.size() - 1;
+			GeoElement last = inputs[signature.slot(first)];
+			GeoPoint cursor;
+			if (signature.minimumPoints() > 0 && last instanceof GeoList points) {
+				int count = selected.size() - first;
+				boolean close = count >= signature.minimumPoints()
+						&& view.getHits().contains(selected.get(first));
+				int size = close ? count : count + 1;
+				while (points.size() > size) {
+					points.remove(points.size() - 1);
+				}
+				while (points.size() < size) {
+					points.add(new GeoPoint(preview.getMacroConstruction()));
+				}
+				for (int i = 0; i < count; i++) {
+					points.get(i).set(selected.get(first + i));
+				}
+				cursor = close ? null : (GeoPoint) points.get(count);
+			} else {
+				cursor = (GeoPoint) last;
+			}
+			if (cursor != null) {
+				cursor.setCoords(
 					DoubleUtil.checkDecimalFraction(x), DoubleUtil.checkDecimalFraction(y), 1);
+			}
 			preview.getMacroConstruction().updateAllAlgorithms();
 			updateDrawables();
 			readyToDraw = true;
@@ -133,20 +160,44 @@ public final class MacroPreview implements Previewable {
 				output.setEuclidianVisible(false);
 			}
 			if (tool.usesDefaultOutputStyle()) {
-				GeoElement preset = defaults.getMacroOutputStyle(source.getMacroOutput()[i]);
-				if (preset != null) {
+				GeoElement preset = defaults.getMacroOutputStyle(source.getOutputPrototypes()[i]);
+				if (preset != null && source.expandsOutput() && output instanceof GeoList list) {
+					for (int j = 0; j < list.size(); j++) {
+						list.get(j).applyDrawingStyle(preset);
+					}
+				} else if (preset != null) {
 					output.applyDrawingStyle(preset);
 				}
 			}
 		}
-		if (drawables.isEmpty()) {
-			for (GeoElement output : outputs) {
-				if (isGeometry(output) && view.newDrawable(output) instanceof Drawable drawable) {
-					drawables.add(drawable);
+		// Keep private list entries out of the live view's drawable registry.
+		int count = 0;
+		for (GeoElement output : outputs) {
+			if (output instanceof GeoList list) {
+				for (int i = 0; i < list.size(); i++) {
+					count = updateDrawable(list.get(i), count);
 				}
+			} else {
+				count = updateDrawable(output, count);
 			}
 		}
-		drawables.forEach(Drawable::update);
+		drawables.subList(count, drawables.size()).clear();
+	}
+
+	private int updateDrawable(GeoElement geo, int index) {
+		if (!isGeometry(geo)) {
+			return index;
+		}
+		geo.setLabelVisible(false);
+		if (index >= drawables.size() || drawables.get(index).getGeoElement() != geo) {
+			if (!(view.newDrawable(geo) instanceof Drawable drawable)) {
+				return index;
+			}
+			drawables.subList(index, drawables.size()).clear();
+			drawables.add(drawable);
+		}
+		drawables.get(index).update();
+		return index + 1;
 	}
 
 	static boolean isGeometry(GeoElement geo) {

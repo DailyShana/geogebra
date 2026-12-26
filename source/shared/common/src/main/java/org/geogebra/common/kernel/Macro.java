@@ -63,6 +63,39 @@ public class Macro {
 	private GeoElement[] macroInput;
 	private GeoElement[] macroOutput; // input and output objects
 	private String[] macroInputLabels;
+	private MacroSource source;
+	private GeoElement expandedPrototype;
+
+	/** The prototype belongs to the definition, independent of the last invocation's size. */
+	public void setExpandedType(String type) {
+		expandedPrototype = kernel.createGeoElement(macroCons, type);
+	}
+
+	public boolean expandsOutput() {
+		return expandedPrototype != null;
+	}
+
+	public GeoElement[] getOutputPrototypes() {
+		return expandsOutput() ? new GeoElement[]{expandedPrototype} : macroOutput;
+	}
+
+
+	public MacroSource getSource() {
+		return source;
+	}
+
+	public void setSource(MacroSource source) {
+		this.source = source;
+		if (source != null) {
+			// A sample such as Circle((0,0),2) must not overwrite the caller's
+			// circle when the private construction recomputes its algorithms.
+			for (GeoElement input : macroInput) {
+				if (input.getParentAlgorithm() != null) {
+					macroCons.removeFromAlgorithmList(input.getParentAlgorithm());
+				}
+			}
+		}
+	}
 	private String[] macroOutputLabels;
 	private TestGeo[] inputTypes;
 	private MacroInput[] inputRestrictions;
@@ -647,7 +680,11 @@ public class Macro {
 
 	/** Sets the restriction on a draft or newly loaded construction. */
 	public void setInputRestriction(int slot, MacroInput restriction) {
-		if (!restriction.equals(MacroInput.ANY)
+		if (restriction.minimumPoints() > 0) {
+			if (slot != macroInput.length - 1 || !macroInput[slot].isGeoList()) {
+				throw new IllegalArgumentException("Points(n) must be the last input");
+			}
+		} else if (!restriction.equals(MacroInput.ANY)
 				&& !restriction.equals(MacroInput.specific(macroInput[slot]))) {
 			throw new IllegalArgumentException("Input restriction does not match the sample");
 		}
@@ -738,6 +775,12 @@ public class Macro {
 		return "";
 	}
 
+	/** Whether a call depends on the construction shared by this signature and its permutations. */
+	public boolean isBranchInUse(MacroSignature selected) {
+		return usingAlgos.stream().anyMatch(algo -> algo instanceof AlgoMacro call
+				&& call.getMacro().getBranchId() == selected.getTool().getBranchId());
+	}
+
 	private int nextBranchId() {
 		int id = branches.size() + 1;
 		while (branches.containsKey(id)) {
@@ -758,10 +801,8 @@ public class Macro {
 	public boolean replaceSignature(MacroSignature selected, Macro draft, boolean canvas)
 			throws MacroException {
 		MacroSignature replacement = draft.primarySignature;
-		if (!getSignatures().contains(selected) || usingAlgos.stream().anyMatch(algo ->
-				algo instanceof AlgoMacro call
-						&& call.getMacro().getBranchId() == selected.getTool().getBranchId())
-				&& !compatible(selected, replacement)) {
+		if (!getSignatures().contains(selected)
+				|| isBranchInUse(selected) && !compatible(selected, replacement)) {
 			return false;
 		}
 		List<MacroSignature> combined = getSignatures();
@@ -771,6 +812,10 @@ public class Macro {
 			return false;
 		}
 		if (selected == primarySignature) {
+			if (draft.getSource() != null
+					&& MacroManager.withDependencies(draft.getUsedMacros()).contains(this)) {
+				return false;
+			}
 			replacePrimaryConstruction(draft);
 		} else {
 			Macro oldBranch = selected.getTool();
@@ -811,15 +856,19 @@ public class Macro {
 					? signature.withTool(old.implementation()) : signature);
 		}
 		initMacro(construction, draft.macroInputLabels, draft.macroOutputLabels);
+		expandedPrototype = draft.expandedPrototype;
+		setSource(draft.source);
 		inputRestrictions = draft.inputRestrictions.clone();
 		prompts = draft.prompts.clone();
 		embeddedDependencies = dependencies;
 	}
 
 	private static boolean compatible(MacroSignature previous, MacroSignature replacement) {
-		GeoElement[] before = previous.getTool().macroOutput;
-		GeoElement[] after = replacement.getTool().macroOutput;
-		return previous.hasSameTypes(replacement) && before.length == after.length
+		GeoElement[] before = previous.getTool().getOutputPrototypes();
+		GeoElement[] after = replacement.getTool().getOutputPrototypes();
+		return previous.hasSameTypes(replacement)
+				&& previous.getTool().expandsOutput() == replacement.getTool().expandsOutput()
+				&& before.length == after.length
 				&& IntStream.range(0, before.length)
 						.allMatch(i -> before[i].getGeoClassType() == after[i].getGeoClassType());
 	}
@@ -1200,6 +1249,16 @@ public class Macro {
 		}
 
 		// add input labels
+		if (source != null) {
+			for (var parameter : source.parameters()) {
+				sb.startTag("macroParameter").attr("name", parameter.name())
+						.attr("sample", parameter.sample()).attr("prompt", parameter.prompt())
+						.attr("initial", parameter.initial()).endTag();
+			}
+			for (String line : source.commands().split("\n", -1)) {
+				sb.startTag("macroLine").attr("text", line).endTag();
+			}
+		}
 		sb.startTag("macroInput");
 		for (int i = 0; i < macroInputLabels.length; i++) {
 			// attribute name is input no.
@@ -1208,6 +1267,10 @@ public class Macro {
 		sb.endTag();
 
 		// add output labels
+		if (expandsOutput()) {
+			sb.startTag("macroExpand").attr("slot", 0)
+					.attr("type", expandedPrototype.getXMLTypeString()).endTag();
+		}
 		sb.startTag("macroOutput");
 		for (int i = 0; i < macroOutputLabels.length; i++) {
 			// attribute name is output no.
@@ -1331,7 +1394,7 @@ public class Macro {
 			return null;
 		}
 		List<GeoElement> outputs = getSignatures().stream()
-				.flatMap(signature -> Arrays.stream(signature.getTool().getMacroOutput())).toList();
+				.flatMap(signature -> Arrays.stream(signature.getTool().getOutputPrototypes())).toList();
 		if (outputs.isEmpty()) {
 			return null;
 		}

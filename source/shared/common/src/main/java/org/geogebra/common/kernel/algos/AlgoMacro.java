@@ -64,6 +64,8 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 	// macro construction, its input and output used by this algo
 	private GeoElement[] macroInput;
 	private GeoElement[] macroOutput;
+	private OutputHandler<GeoElement> expandedOutputs;
+	private boolean applyExpandedDefaults;
 
 	// maps macro geos to algo geos
 	private HashMap<GeoElementND, GeoElement> macroToAlgoMap;
@@ -111,21 +113,30 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 
 		this.input = input;
 		bindImplementation(macro);
+		for (int i = 0; i < input.length; i++) {
+			if (inputRestrictions[i].minimumPoints() > 0 && !input[i].isLabelSet()
+					&& input[i].getParentAlgorithm() instanceof AlgoDependentList list) {
+				list.useExactElements();
+			}
+		}
 
 		// register algorithm with macro
 		macro.getOwner().registerAlgorithm(this);
 
-		// create copies for the output objects
-		createOutputObjects();
-
-		// initialize the mapping between macro geos and algo geos
-		initMap();
-
+		if (macro.expandsOutput()) {
+			applyExpandedDefaults = add && useDefaultOutputStyle;
+			expandedOutputs = new OutputHandler<>(this::createExpandedOutput);
+			// Keep slots referenced by saved dependents even if the list has shrunk.
+			expandedOutputs.adjustOutputSize(labels == null ? 1 : Math.max(1, labels.length), false);
+		} else {
+			createOutputObjects();
+			initMap();
+		}
 		setInputOutput();
 		compute();
 
 		// Saved objects already have their own style in the construction XML.
-		if (add && useDefaultOutputStyle && !cons.isFileLoading()) {
+		if (expandedOutputs == null && add && useDefaultOutputStyle && !cons.isFileLoading()) {
 			var defaults = cons.getConstructionDefaults();
 			for (int i = 0; i < macroOutput.length; i++) {
 				GeoElement preset = defaults.getMacroOutputStyle(macroOutput[i]);
@@ -142,6 +153,10 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 
 		if (add) {
 			LabelManager.setLabels(labels, getOutput());
+			if (expandedOutputs != null) {
+				expandedOutputs.setLabels = !cons.isSuppressLabelsActive();
+				return;
+			}
 			// we hide objects that are hidden in macro construction, but
 			// we want to do this only with 4.0 macros
 			if (macro.isCopyCaptionsAndVisibility()) {
@@ -240,7 +255,9 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 		Macro current = macro.getOwner().getBranch(macro.getBranchId());
 		if (current != null && (current != macro || current.getMacroConstruction() != implementation)) {
 			bindImplementation(current);
-			initMap();
+			if (expandedOutputs == null) {
+				initMap();
+			}
 		}
 	}
 
@@ -261,6 +278,10 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 
 			// update all algorithms of macro-construction
 			implementation.updateAllAlgorithms();
+			if (expandedOutputs != null) {
+				updateExpandedOutputs((GeoList) macroOutput[0]);
+				return;
+			}
 			boolean pointsChanged = false;
 			for (int i = 0; i < macroOutput.length; i++) {
 				GeoElement geoPoint = macroOutput[i];
@@ -291,6 +312,44 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 				getOutput(i).setUndefined();
 			}
 		}
+	}
+
+	private GeoElement createExpandedOutput() {
+		GeoElement output = macro.getOutputPrototypes()[0].copyInternal(cons);
+		output.setUseVisualDefaults(false);
+		output.setAlgoMacroOutput(true);
+		output.setLayer(kernel.getApplication().getMaxLayerUsed());
+		if (applyExpandedDefaults && !cons.isFileLoading()) {
+			GeoElement preset = cons.getConstructionDefaults().getMacroOutputStyle(output);
+			if (preset != null) {
+				output.applyDrawingStyle(preset);
+			}
+		}
+		return output;
+	}
+
+	/** List entries may be replaced or repeated. Only the public slots have stable identity. */
+	private void updateExpandedOutputs(GeoList list) {
+		int size = list.isDefined() ? list.size() : 0;
+		expandedOutputs.adjustOutputSize(size);
+		initInputMap();
+		for (int i = 0; i < size; i++) {
+			GeoElement entry = list.get(i);
+			GeoElement out = getOutput(i);
+			if (entry.getGeoClassType() != out.getGeoClassType()) {
+				out.setUndefined();
+				continue;
+			}
+			macroToAlgoMap.putIfAbsent(entry, out);
+			macroOutputAndReferencedGeos.add(entry);
+			algoOutputAndReferencedGeos.add(out);
+		}
+		int count = macroOutputAndReferencedGeos.size();
+		for (int i = 0; i < count; i++) {
+			initSpecialReferences(macroOutputAndReferencedGeos.get(i).toGeoElement(),
+					algoOutputAndReferencedGeos.get(i).toGeoElement());
+		}
+		getMacroConstructionState();
 	}
 
 	/**
@@ -394,17 +453,26 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 	 * references (e.g. the start point of a ray) are part of the algorithm's
 	 * construction.
 	 */
-	private void initMap() {
-		macroToAlgoMap = new HashMap<>();
-		macroOutputAndReferencedGeos = new ArrayList<>();
-		algoOutputAndReferencedGeos = new ArrayList<>();
+	private void initInputMap() {
+		if (macroToAlgoMap == null) {
+			macroToAlgoMap = new HashMap<>();
+			macroOutputAndReferencedGeos = new ArrayList<>();
+			algoOutputAndReferencedGeos = new ArrayList<>();
+		} else {
+			macroToAlgoMap.clear();
+			macroOutputAndReferencedGeos.clear();
+			algoOutputAndReferencedGeos.clear();
+		}
 
 		// INPUT initing
 		// map macro input to algo input
 		for (int i = 0; i < macroInput.length; i++) {
 			map(macroInput[i], input[i]);
 		}
+	}
 
+	private void initMap() {
+		initInputMap();
 		// OUTPUT initing
 		// map macro output to algo output
 		for (int i = 0; i < macroOutput.length; i++) {
@@ -641,20 +709,27 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 
 	@Override
 	public int drawBefore(GeoElement geoElement, GeoElement other) {
-		int myIndex = 0, otherIndex = 0;
-		for (int i = 0; i < this.getOutputLength(); i++) {
-			if (this.algoOutputAndReferencedGeos.get(i) == geoElement) {
-				myIndex = this.macroOutputAndReferencedGeos.get(i).getConstructionIndex();
-			}
-			if (this.algoOutputAndReferencedGeos.get(i) == other) {
-				otherIndex = this.macroOutputAndReferencedGeos.get(i).getConstructionIndex();
+		return drawingIndex(geoElement) - drawingIndex(other);
+	}
+
+	private int drawingIndex(GeoElement geo) {
+		for (int i = 0; i < getOutputLength(); i++) {
+			if (expandedOutputs != null) {
+				if (getOutput(i) == geo) {
+					return i;
+				}
+			} else if (algoOutputAndReferencedGeos.get(i) == geo) {
+				return macroOutputAndReferencedGeos.get(i).getConstructionIndex();
 			}
 		}
-		return myIndex - otherIndex;
+		return 0;
 	}
 
 	@Override
 	public boolean isChangeable(GeoElementND out) {
+		if (expandedOutputs != null) {
+			return false;
+		}
 		for (int i = 0; i < macroOutput.length; i++) {
 			if (getOutput(i) == out && macroOutput[i].isPointerChangeable()) {
 				return true;

@@ -274,10 +274,12 @@ public class ToolCreationDialogModel {
 	 */
 	public boolean overwriteMacro(Macro macro) {
 		boolean compatible = newTool.getNeededTypesString().equals(macro.getNeededTypesString())
+				&& newTool.expandsOutput() == macro.expandsOutput()
 				&& newTool.getMacroOutput().length == macro.getMacroOutput().length;
 		for (int i = 0; compatible && i < macro.getMacroOutput().length; i++) {
 			compatible = compatible
-					&& macro.getMacroOutput()[i].getClass().equals(newTool.getMacroOutput()[i].getClass());
+					&& macro.getOutputPrototypes()[i].getClass()
+							.equals(newTool.getOutputPrototypes()[i].getClass());
 		}
 		Kernel kernel = macro.getKernel();
 		App appToSave = kernel.getApplication();

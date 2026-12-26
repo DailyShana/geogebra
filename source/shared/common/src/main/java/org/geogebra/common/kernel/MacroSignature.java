@@ -134,6 +134,47 @@ public final class MacroSignature {
 		return inputs;
 	}
 
+	public int minimumPoints() {
+		return size() == 0 ? 0 : restriction(size() - 1).minimumPoints();
+	}
+
+	public boolean collecting(int index) {
+		return minimumPoints() > 0 && index >= size() - 1;
+	}
+
+	public TestGeo selectionType(int index) {
+		return collecting(index) ? TestGeo.GEOPOINT : type(index);
+	}
+
+	public boolean acceptsSelection(int index, Object geo) {
+		return collecting(index) && TestGeo.GEOPOINT.test(geo)
+				|| index < size() && accepts(index, geo);
+	}
+
+	public boolean matchesSelection(List<GeoElement> selected) {
+		return matches(selected) || collecting(selected.size())
+				&& matches(selected.subList(0, size() - 1))
+				&& selected.subList(size() - 1, selected.size()).stream().allMatch(TestGeo.GEOPOINT::test);
+	}
+
+	public boolean canPack(List<GeoElement> selected) {
+		return minimumPoints() > 0 && selected.size() >= size() - 1 + minimumPoints()
+				&& matchesSelection(selected) && selected.get(size() - 1).isGeoPoint();
+	}
+
+	public GeoElement[] pack(GeoElement[] selected) {
+		int last = size() - 1;
+		var points = new java.util.ArrayList<>(Arrays.asList(selected).subList(last, selected.length));
+		var list = new org.geogebra.common.kernel.algos.AlgoDependentList(
+				selected[last].getConstruction(), points, false);
+		list.useExactElements();
+		// The anonymous list is already serialized inline in the macro command.
+		list.setPrintedInXML(false);
+		GeoElement[] args = Arrays.copyOf(selected, size());
+		args[last] = list.getGeoList();
+		return args;
+	}
+
 	public boolean hasSameTypes(MacroSignature other) {
 		return size() == other.size()
 				&& IntStream.range(0, size()).allMatch(i -> type(i) == other.type(i)
@@ -148,6 +189,10 @@ public final class MacroSignature {
 		for (int i = 0; i < Math.min(size(), other.size()); i++) {
 			TestGeo first = type(i);
 			TestGeo second = other.type(i);
+			if (collecting(i) && second.mayOverlap(TestGeo.GEOPOINT)
+					|| other.collecting(i) && first.mayOverlap(TestGeo.GEOPOINT)) {
+				return true;
+			}
 			if (first.usesMacroInputDialog() || second.usesMacroInputDialog()) {
 				if (first != second) {
 					return true;
@@ -186,14 +231,20 @@ public final class MacroSignature {
 
 	/** @return the input and output summary for the authoring and editing dialogs */
 	public String describeConstruction() {
-		return describe() + " → " + describeOutputs(tool.getMacroOutput());
+		return describe() + " → " + describeOutputs(tool.getOutputPrototypes())
+				+ (tool.expandsOutput() ? " ×N" : "");
 	}
 
 	/** @return a concise summary of the types of the selected outputs */
 	public static String describeOutputs(GeoElement[] geos) {
+		return describeOutputTypes(Arrays.stream(geos).map(GeoElement::translatedTypeString).toList());
+	}
+
+	/** Groups repeated type names in output order, including those in uncompiled drafts. */
+	public static String describeOutputTypes(List<String> types) {
 		Map<String, Integer> counts = new LinkedHashMap<>();
-		for (GeoElement geo : geos) {
-			counts.merge(geo.translatedTypeString(), 1, Integer::sum);
+		for (String name : types) {
+			counts.merge(name, 1, Integer::sum);
 		}
 		StringJoiner outputs = new StringJoiner(", ");
 		counts.forEach((type, count) -> outputs.add(count == 1 ? type : type + " ×" + count));

@@ -47,6 +47,7 @@ import org.geogebra.common.kernel.MacroException;
 import org.geogebra.common.kernel.MacroInput;
 import org.geogebra.common.kernel.MacroKernel;
 import org.geogebra.common.kernel.MacroPrompt;
+import org.geogebra.common.kernel.MacroSource;
 import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.PathRegionHandling;
 import org.geogebra.common.kernel.QuadraticEquationRepresentable;
@@ -159,9 +160,12 @@ public class MyXMLHandler implements DocHandler {
 	protected final Localization loc;
 
 	private String[] macroInputLabels;
+	private final ArrayList<MacroSource.Parameter> sourceParameters = new ArrayList<>();
+	private final ArrayList<String> sourceLines = new ArrayList<>();
 	private String macroInputRestrictions;
 	private final Map<Integer, MacroPrompt> macroPrompts = new HashMap<>();
 	private String[] macroOutputLabels;
+	private String expandedType;
 	private String importedMacroName;
 	private final Map<String, Macro> importedMacros = new HashMap<>();
 	private final ArrayList<SavedSignature> legacySignatures = new ArrayList<>();
@@ -750,8 +754,15 @@ public class MyXMLHandler implements DocHandler {
 	}
 
 	private void startMacroElement(String eName, Map<String, String> attrs) {
-		if ("macroInput".equals(eName)) {
+		if ("macroParameter".equals(eName)) {
+			sourceParameters.add(new MacroSource.Parameter(attrs.get("name"), attrs.get("sample"),
+					attrs.getOrDefault("prompt", ""), attrs.getOrDefault("initial", "")));
+		} else if ("macroLine".equals(eName)) {
+			sourceLines.add(attrs.get("text"));
+		} else if ("macroInput".equals(eName)) {
 			macroInputLabels = getAttributeStrings(attrs);
+		} else if ("macroExpand".equals(eName) && "0".equals(attrs.get("slot"))) {
+			expandedType = attrs.get("type");
 		} else if ("macroOutput".equals(eName)) {
 			macroOutputLabels = getAttributeStrings(attrs);
 		} else if ("macroPrompt".equals(eName)) {
@@ -2579,6 +2590,9 @@ public class MyXMLHandler implements DocHandler {
 			macro.setPrimarySignatureDisabled(parseBoolean(attrs.get("primarySignatureDisabled")));
 			macroInputRestrictions = attrs.get("inputRestrictions");
 			macroPrompts.clear();
+			sourceParameters.clear();
+			expandedType = null;
+			sourceLines.clear();
 			importedMacroName = StringUtil.toLowerCaseUS(cmdName);
 			String toolName = attrs.get("toolName");
 			macro.setToolName(toolName);
@@ -2624,6 +2638,14 @@ public class MyXMLHandler implements DocHandler {
 	private void endMacro() {
 		// cons now holds a reference to the macroConstruction
 		macro.initMacro(cons, macroInputLabels, macroOutputLabels);
+		if (expandedType != null && macroOutputLabels.length == 1
+				&& macro.getMacroOutput()[0].isGeoList()) {
+			macro.setExpandedType(expandedType);
+		}
+		if (!sourceLines.isEmpty() && sourceParameters.size() == macroInputLabels.length) {
+			macro.setSource(new MacroSource(sourceParameters, String.join("\n", sourceLines),
+					java.util.Arrays.asList(macroOutputLabels), macro.expandsOutput()));
+		}
 		macroPrompts.forEach((slot, prompt) -> {
 			try {
 				macro.setPrompt(slot, prompt);

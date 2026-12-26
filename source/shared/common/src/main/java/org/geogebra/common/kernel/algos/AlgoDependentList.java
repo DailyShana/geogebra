@@ -37,6 +37,13 @@ import org.geogebra.common.kernel.kernelND.GeoElementND;
 public class AlgoDependentList extends AlgoElement implements DependentAlgo {
 
 	private ArrayList<? extends GeoElementND> listItems; // input GeoElements
+	/** Explicit point selections must not expand another algorithm's sibling outputs. */
+	public void useExactElements() {
+		exact = true;
+		compute();
+	}
+
+	private boolean exact;
 	private GeoList geoList; // output
 
 	private boolean isCellRange;
@@ -137,7 +144,7 @@ public class AlgoDependentList extends AlgoElement implements DependentAlgo {
 			// if the siblings are of the same type
 
 			AlgoElement algo = input[i].getParentAlgorithm();
-			if (algo != null && algo.getOutputLength() > 1 && algo.hasSingleOutputType()) {
+			if (!exact && algo != null && algo.getOutputLength() > 1 && algo.hasSingleOutputType()) {
 				// all siblings have same type: add them all
 				for (int k = 0; k < algo.getOutputLength(); k++) {
 					GeoElement geo = algo.getOutput(k);

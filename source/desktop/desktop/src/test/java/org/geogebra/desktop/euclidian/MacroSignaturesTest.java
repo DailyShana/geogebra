@@ -44,6 +44,8 @@ import org.geogebra.common.jre.headless.DialogManagerNoGui;
 import org.geogebra.common.jre.io.MyXMLioJre;
 import org.geogebra.common.kernel.ConstructionDefaults;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroCompiler;
+import org.geogebra.common.kernel.MacroSource;
 import org.geogebra.common.kernel.MacroInput;
 import org.geogebra.common.kernel.MacroPrompt;
 import org.geogebra.common.kernel.MacroSignature;
@@ -63,6 +65,180 @@ import org.junit.jupiter.api.Test;
 
 class MacroSignaturesTest extends BaseUnitTest {
 	private DialogManager dialogManager;
+
+	@Test
+	void expandedLinesAreIndependentOutputsOfOneInvocation() throws Exception {
+		var source = new MacroSource(List.of(new MacroSource.Parameter("P", "Points(3)", "", "")),
+				"n=Length(P)\nL=Sequence(Line(P(i),P(Mod(i,n)+1)),i,1,n)", List.of("L"), true);
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setCommandName("RingLines");
+		tool.setUseDefaultOutputStyle(true);
+		getKernel().addMacro(tool);
+		getApp().updateCommandDictionary();
+		var preset = tool.getSharedOutputStyle(getConstruction().getConstructionDefaults());
+		preset.setLineThickness(7);
+		add("A=(0,0)");
+		add("B=(3,0)");
+		add("C=(3,2)");
+		add("D=(0,2)");
+		add("E=(1,3)");
+		add("F=(2,4)");
+		assertEquals(3, evaluate("RingLines(A,B,C)").length);
+		GeoElement[] lines = evaluate("RingLines(A,B,C,D)");
+		assertEquals(4, lines.length);
+		for (var line : lines) {
+			assertTrue(line.isGeoLine());
+			assertTrue(line.isEuclidianVisible());
+			assertSame(lines[0].getParentAlgorithm(), line.getParentAlgorithm());
+			assertEquals(7, line.getLineThickness());
+		}
+		String first = lines[0].getLabelSimple();
+		String second = lines[1].getLabelSimple();
+		GeoPoint point = add("Q=Point(" + first + ")");
+		assertSame(lines[0], point.getPath());
+		lines[1].setObjColor(GColor.RED);
+		assertEquals(6, evaluate("RingLines(A,B,C,D,E,F)").length);
+		var api = getApp().getGgbApi();
+		api.setCoords("A", -1, 1);
+		assertSame(lines[0], getKernel().lookupLabel(first));
+		assertSame(lines[0], point.getPath());
+		assertEquals(GColor.RED, lines[1].getObjectColor());
+		api.setBase64(api.getBase64());
+		assertEquals(source, getKernel().getMacro("RingLines").getSource());
+		assertSame(getKernel().lookupLabel(first),
+				((GeoPoint) getKernel().lookupLabel("Q")).getPath());
+		assertEquals(GColor.RED, getKernel().lookupLabel(second).getObjectColor());
+		getKernel().lookupLabel(second).remove();
+		assertNull(getKernel().lookupLabel(first));
+		assertNull(getKernel().lookupLabel("Q"));
+		assertTrue(getKernel().lookupLabel("A").isDefined());
+	}
+
+	@Test
+	void expandedOutputSlotsSurviveShrinkAndRegrowth() throws Exception {
+		var source = new MacroSource(List.of(new MacroSource.Parameter("n", "3", "", "")),
+				"L=Sequence((i,i^2),i,1,n)", List.of("L"), true);
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setCommandName("MyPoints");
+		getKernel().addMacro(tool);
+		getApp().updateCommandDictionary();
+		add("m=3");
+		var points = evaluate("MyPoints(m)");
+		assertEquals(3, points.length);
+		var algo = points[0].getParentAlgorithm();
+		var api = getApp().getGgbApi();
+		api.setValue("m", 5);
+		assertEquals(5, algo.getOutputLength());
+		var fifth = algo.getOutput(4);
+		assertTrue(fifth.isLabelSet());
+		api.setValue("m", 2);
+		assertFalse(fifth.isDefined());
+		api.setValue("m", 5);
+		assertSame(fifth, algo.getOutput(4));
+		assertEquals(25, ((GeoPoint) fifth).inhomY, 1E-8);
+		String name = fifth.getLabelSimple();
+		api.setValue("m", 2);
+		api.setBase64(api.getBase64());
+		assertFalse(getKernel().lookupLabel(name).isDefined());
+		api.setValue("m", 5);
+		assertEquals(25, ((GeoPoint) getKernel().lookupLabel(name)).inhomY, 1E-8);
+	}
+
+	@Test
+	void expandedToolRoundTripsAndRejectsMixedElements() throws Exception {
+		var params = List.of(new MacroSource.Parameter("A", "(1,2)", "", ""));
+		var invalid = new MacroSource(params, "L={A,x(A)}", List.of("L"), true);
+		org.junit.jupiter.api.Assertions.assertThrows(
+				org.geogebra.common.kernel.MacroException.class,
+				() -> MacroCompiler.compile(getKernel(), invalid));
+		var source = new MacroSource(params, "L={A,A}", List.of("L"), true);
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setCommandName("Twice");
+		getKernel().addMacro(tool);
+		byte[] saved = exportTool(tool);
+		getKernel().removeMacro(tool);
+		importTool(saved);
+		var restored = getKernel().getMacro("Twice");
+		assertEquals(source, restored.getSource());
+		var result = getKernel().useMacro(null, restored, new GeoElement[]{add("P=(4,5)")});
+		assertEquals(2, result.length);
+		assertNotSame(result[0], result[1]);
+		assertEquals(4, ((GeoPoint) result[1]).inhomX, 1E-8);
+	}
+
+	@Test
+	void collectPointsUntilFirstPointClicked() throws Exception {
+		var source = new MacroSource(List.of(new MacroSource.Parameter("P", "Points(3)", "", "")),
+				"n=Length(P)\nL=Sequence(Line(P(i),P(Mod(i,n)+1)),i,1,n)", List.of("L"));
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setCommandName("RingLines");
+		getKernel().addMacro(tool);
+		getApp().updateCommandDictionary();
+		GeoElement a = add("A=(0,0)");
+		GeoElement b = add("B=(3,0)");
+		GeoElement c = add("C=(2,2)");
+		GeoElement d = add("D=(0,1)");
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		var controller = view.getEuclidianController();
+		click(controller, a);
+		click(controller, b);
+		click(controller, a);
+		assertEquals(2, controller.selGeos());
+		click(controller, c);
+		click(controller, d);
+		assertEquals(4, controller.selGeos());
+		click(controller, a);
+		assertEquals(0, controller.selGeos());
+		assertEquals(4, ((org.geogebra.common.kernel.geos.GeoList)
+				evaluate("RingLines(A,B,C,D)")[0]).size());
+		var api = getApp().getGgbApi();
+		api.setBase64(api.getBase64());
+		assertEquals(source, getKernel().getMacro("RingLines").getSource());
+		assertEquals(3, ((org.geogebra.common.kernel.geos.GeoList)
+				evaluate("RingLines({A,B,C})")[0]).size());
+	}
+
+	@Test
+	void sampleCircleDoesNotReplaceActualInput() throws Exception {
+		var source = new MacroSource(List.of(
+				new MacroSource.Parameter("c", "Circle((0,0),2)", "", "")),
+				"M=Center(c)", List.of("M"));
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setCommandName("CenterTool");
+		getKernel().addMacro(tool);
+		byte[] saved = exportTool(tool);
+		getKernel().removeMacro(tool);
+		importTool(saved);
+		GeoElement actual = add("d=Circle((4,5),1)");
+		var restored = getKernel().getMacro("CenterTool");
+		assertEquals(source, restored.getSource());
+		var result = getKernel().useMacro(null, restored, new GeoElement[]{actual});
+		assertEquals(4, ((GeoPoint) result[0]).inhomX, 1E-8);
+	}
+
+	@Test
+	void invalidOrScriptCommandsCannotChangeDocument() {
+		String before = getApp().getGgbApi().getXML();
+		for (String command : List.of("A=(2,3)", "B=Delete(A)", "B=SetValue(A,(0,0))")) {
+			var source = new MacroSource(List.of(
+					new MacroSource.Parameter("A", "(1,2)", "", "")), command, List.of("B"));
+			org.junit.jupiter.api.Assertions.assertThrows(
+					org.geogebra.common.kernel.MacroException.class,
+					() -> new MacroCompiler(getKernel(), source));
+		}
+		assertEquals(before, getApp().getGgbApi().getXML());
+	}
+
+	@Test
+	void commandSourceRoundTrip() throws Exception {
+		var source = new MacroSource(List.of(new MacroSource.Parameter("A", "(1,2)", "", ""),
+				new MacroSource.Parameter("B", "(3,1)", "", "")),
+				"M=Midpoint(A,B)\nc=Circle(M,A)", List.of("c"));
+		var tool = MacroCompiler.compile(getKernel(), source);
+		assertEquals(source, tool.copyForPreview().getSource());
+		assertTrue(getKernel().lookupLabel("M") == null);
+	}
 
 	@Override
 	public AppCommon createAppCommon() {

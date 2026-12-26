@@ -36,6 +36,8 @@ import org.geogebra.common.euclidian.event.PointerEventType;
 import org.geogebra.common.jre.headless.AppCommon;
 import org.geogebra.common.kernel.ConstructionDefaults;
 import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.MacroCompiler;
+import org.geogebra.common.kernel.MacroSource;
 import org.geogebra.common.kernel.MacroSignature;
 import org.geogebra.common.kernel.ModeSetter;
 import org.geogebra.common.kernel.geos.GeoElement;
@@ -48,6 +50,41 @@ import org.geogebra.test.TestEvent;
 import org.junit.jupiter.api.Test;
 
 class MacroPreviewTest extends BaseUnitTest {
+	@Test
+	void previewClosingLinesDoesNotChangeDocument() throws Exception {
+		checkClosingLinesPreview(false);
+	}
+
+	@Test
+	void previewExpandedLinesDoesNotChangeDocument() throws Exception {
+		checkClosingLinesPreview(true);
+	}
+
+	private void checkClosingLinesPreview(boolean expand) throws Exception {
+		var source = new MacroSource(java.util.List.of(
+				new MacroSource.Parameter("P", "Points(3)", "", "")),
+				"n=Length(P)\nL=Sequence(Line(P(i),P(Mod(i,n)+1)),i,1,n)", java.util.List.of("L"), expand);
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setUseDefaultOutputStyle(expand);
+		getKernel().addMacro(tool);
+		var view = getApp().getEuclidianView1();
+		view.setCoordSystem(250, 250, 50, 50);
+		view.mouseEntered();
+		GeoElement a = add("A=(0,0)");
+		GeoElement b = add("B=(2,0)");
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		var preview = assertInstanceOf(MacroPreview.class, view.getPreviewDrawable());
+		var controller = view.getEuclidianController();
+		click(controller, a);
+		click(controller, b);
+		String before = getApp().getGgbApi().getXML();
+		move(controller, 350, 150);
+		assertTrue((paint(preview).getRGB(350, 200) >>> 24) > 0);
+		move(controller, 250, 150);
+		assertEquals(0, paint(preview).getRGB(350, 200));
+		assertEquals(before, getApp().getGgbApi().getXML());
+	}
+
 	@Override
 	public AppCommon createAppCommon() {
 		return new AppDNoGui(new LocalizationD(3), false);
