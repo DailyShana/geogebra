@@ -26,6 +26,7 @@ import org.geogebra.common.main.MyError;
 
 /** Build a normal tool in a private construction, using explicit example inputs. */
 public final class MacroCompiler {
+	private int minimum;
 	private final Kernel kernel;
 	private final MacroKernel local;
 	private final List<GeoElement> inputs = new ArrayList<>();
@@ -38,7 +39,19 @@ public final class MacroCompiler {
 		local.getAlgebraProcessor().addCommandFilter(cmd ->
 				cmd.getTable() != Commands.TABLE_SCRIPTING);
 		for (var p : source.parameters()) {
-			GeoElement input = evaluate(p.name() + "=" + p.sample(), p.name());
+			String sample = p.sample();
+			if (sample.startsWith("Points(") && sample.endsWith(")")) {
+				try {
+					minimum = Integer.parseInt(sample.substring(7, sample.length() - 1));
+				} catch (NumberFormatException e) {
+					throw new MacroException(sample);
+				}
+				if (minimum < 1 || inputs.size() != source.parameters().size() - 1) {
+					throw new MacroException("Points(n) must be the last input, n ≥ 1");
+				}
+				sample = "{(0,0),(2,0),(1,2)}";
+			}
+			GeoElement input = evaluate(p.name() + "=" + sample, p.name());
 			if (!p.name().equals(input.getLabelSimple())
 					|| inputs.stream().anyMatch(input::isChildOf)) {
 				throw new MacroException(p.name());
@@ -96,10 +109,21 @@ public final class MacroCompiler {
 				.toArray(String[]::new), source.outputs().toArray(new String[0]));
 		for (int i = 0; i < inputs.size(); i++) {
 			var p = source.parameters().get(i);
+			MacroInput specific = MacroInput.specific(inputs.get(i));
+			if (!specific.equals(MacroInput.ANY)) {
+				macro.setInputRestriction(i, specific);
+			}
 			if (macro.getInputTypes()[i].usesMacroInputDialog()
 					&& (!p.prompt().isEmpty() || !p.initial().isEmpty())) {
-				macro.setPrompt(i, new MacroPrompt(p.prompt(), p.initial()));
+				try {
+					macro.setPrompt(i, new MacroPrompt(p.prompt(), p.initial()));
+				} catch (IllegalArgumentException e) {
+					throw new MacroException(e.getMessage(), e);
+				}
 			}
+		}
+		if (minimum > 0) {
+			macro.setInputRestriction(inputs.size() - 1, MacroInput.points(minimum));
 		}
 		macro.setSource(source);
 		return macro;

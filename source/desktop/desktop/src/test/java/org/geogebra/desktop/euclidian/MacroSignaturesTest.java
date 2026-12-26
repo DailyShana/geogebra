@@ -67,6 +67,39 @@ class MacroSignaturesTest extends BaseUnitTest {
 	private DialogManager dialogManager;
 
 	@Test
+	void collectPointsUntilFirstPointClicked() throws Exception {
+		var source = new MacroSource(List.of(new MacroSource.Parameter("P", "Points(3)", "", "")),
+				"n=Length(P)\nL=Sequence(Line(P(i),P(Mod(i,n)+1)),i,1,n)", List.of("L"));
+		var tool = MacroCompiler.compile(getKernel(), source);
+		tool.setCommandName("RingLines");
+		getKernel().addMacro(tool);
+		getApp().updateCommandDictionary();
+		GeoElement a = add("A=(0,0)");
+		GeoElement b = add("B=(3,0)");
+		GeoElement c = add("C=(2,2)");
+		GeoElement d = add("D=(0,1)");
+		var view = getApp().getEuclidianView1();
+		view.setMode(MACRO_MODE_ID_OFFSET + getKernel().getMacroID(tool), ModeSetter.TOOLBAR);
+		var controller = view.getEuclidianController();
+		click(controller, a);
+		click(controller, b);
+		click(controller, a);
+		assertEquals(2, controller.selGeos());
+		click(controller, c);
+		click(controller, d);
+		assertEquals(4, controller.selGeos());
+		click(controller, a);
+		assertEquals(0, controller.selGeos());
+		assertEquals(4, ((org.geogebra.common.kernel.geos.GeoList)
+				evaluate("RingLines(A,B,C,D)")[0]).size());
+		var api = getApp().getGgbApi();
+		api.setBase64(api.getBase64());
+		assertEquals(source, getKernel().getMacro("RingLines").getSource());
+		assertEquals(3, ((org.geogebra.common.kernel.geos.GeoList)
+				evaluate("RingLines({A,B,C})")[0]).size());
+	}
+
+	@Test
 	void commandSourceRoundTrip() throws Exception {
 		var source = new MacroSource(List.of(new MacroSource.Parameter("A", "(1,2)", "", ""),
 				new MacroSource.Parameter("B", "(3,1)", "", "")),

@@ -134,6 +134,45 @@ public final class MacroSignature {
 		return inputs;
 	}
 
+	public int minimumPoints() {
+		return size() == 0 ? 0 : restriction(size() - 1).minimumPoints();
+	}
+
+	public boolean collecting(int index) {
+		return minimumPoints() > 0 && index >= size() - 1;
+	}
+
+	public TestGeo selectionType(int index) {
+		return collecting(index) ? TestGeo.GEOPOINT : type(index);
+	}
+
+	public boolean acceptsSelection(int index, Object geo) {
+		return collecting(index) && TestGeo.GEOPOINT.test(geo)
+				|| index < size() && accepts(index, geo);
+	}
+
+	public boolean matchesSelection(List<GeoElement> selected) {
+		return matches(selected) || collecting(selected.size())
+				&& matches(selected.subList(0, size() - 1))
+				&& selected.subList(size() - 1, selected.size()).stream().allMatch(TestGeo.GEOPOINT::test);
+	}
+
+	public boolean canPack(List<GeoElement> selected) {
+		return minimumPoints() > 0 && selected.size() >= size() - 1 + minimumPoints()
+				&& matchesSelection(selected) && selected.get(size() - 1).isGeoPoint();
+	}
+
+	public GeoElement[] pack(GeoElement[] selected) {
+		int last = size() - 1;
+		var points = new java.util.ArrayList<>(Arrays.asList(selected).subList(last, selected.length));
+		var list = new org.geogebra.common.kernel.algos.AlgoDependentList(
+				selected[last].getConstruction(), points, false);
+		list.useExactElements();
+		GeoElement[] args = Arrays.copyOf(selected, size());
+		args[last] = list.getGeoList();
+		return args;
+	}
+
 	public boolean hasSameTypes(MacroSignature other) {
 		return size() == other.size()
 				&& IntStream.range(0, size()).allMatch(i -> type(i) == other.type(i)
@@ -148,6 +187,10 @@ public final class MacroSignature {
 		for (int i = 0; i < Math.min(size(), other.size()); i++) {
 			TestGeo first = type(i);
 			TestGeo second = other.type(i);
+			if (collecting(i) && second.mayOverlap(TestGeo.GEOPOINT)
+					|| other.collecting(i) && first.mayOverlap(TestGeo.GEOPOINT)) {
+				return true;
+			}
 			if (first.usesMacroInputDialog() || second.usesMacroInputDialog()) {
 				if (first != second) {
 					return true;

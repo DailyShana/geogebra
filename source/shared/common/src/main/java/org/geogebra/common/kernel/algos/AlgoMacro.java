@@ -111,6 +111,12 @@ public class AlgoMacro extends AlgoElement implements AlgoMacroInterface, FixedP
 
 		this.input = input;
 		bindImplementation(macro);
+		for (int i = 0; i < input.length; i++) {
+			if (inputRestrictions[i].minimumPoints() > 0 && !input[i].isLabelSet()
+					&& input[i].getParentAlgorithm() instanceof AlgoDependentList list) {
+				list.useExactElements();
+			}
+		}
 
 		// register algorithm with macro
 		macro.getOwner().registerAlgorithm(this);

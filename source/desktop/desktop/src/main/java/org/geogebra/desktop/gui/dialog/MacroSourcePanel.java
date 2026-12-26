@@ -54,10 +54,11 @@ final class MacroSourcePanel extends JPanel {
 		table = new JTable(parameters);
 		table.putClientProperty("terminateEditOnFocusLost", true);
 		table.setRowHeight(table.getFontMetrics(table.getFont()).getHeight() + 6);
+		table.setPreferredScrollableViewportSize(new java.awt.Dimension(420, 3 * table.getRowHeight()));
 		JPanel inputs = new JPanel(new BorderLayout());
 		JPanel controls = new JPanel();
 		controls.add(new JLabel(loc.getMenu("InputObjects")));
-		JComboBox<String> samples = new JComboBox<>(new String[]{"(1,2)", "x+y=2",
+		JComboBox<String> samples = new JComboBox<>(new String[]{"(1,2)", "Points(3)", "Line((0,0),(1,1))",
 				"Circle((0,0),2)", "2", "45°", "(1,2) - (0,0)", "{1,2,3}"});
 		controls.add(samples);
 		JButton add = new JButton("+");
@@ -65,7 +66,9 @@ final class MacroSourcePanel extends JPanel {
 			int index = parameters.getRowCount();
 			String sample = samples.getSelectedIndex() == 0
 					? "(" + index + "," + index * index + ")" : (String) samples.getSelectedItem();
-			parameters.addRow(new Object[]{"P_" + (index + 1), sample, "", ""});
+			String name = samples.getSelectedIndex() == 1 ? "P" : "P_" + (index + 1);
+			parameters.addRow(new Object[]{name, sample, "", ""});
+			table.scrollRectToVisible(table.getCellRect(index, 0, true));
 		});
 		controls.add(add);
 		JButton remove = new JButton("−");
@@ -80,6 +83,7 @@ final class MacroSourcePanel extends JPanel {
 		inputs.add(new JScrollPane(table));
 		add(inputs);
 		JPanel commands = new JPanel(new BorderLayout());
+		code.setTabSize(4);
 		commands.add(new JLabel(loc.getMenu("Tool.Commands")), BorderLayout.NORTH);
 		commands.add(new JScrollPane(code));
 		add(commands);

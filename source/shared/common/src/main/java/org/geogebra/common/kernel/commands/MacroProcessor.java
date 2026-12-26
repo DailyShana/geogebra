@@ -62,7 +62,8 @@ public class MacroProcessor extends CommandProcessor {
 			arg = Arrays.stream(polygon.getPoints()).map(GeoElementND::toGeoElement)
 					.toArray(GeoElement[]::new);
 		}
-		if (!hasInputCount(signatures, arg.length)) {
+		if (!hasInputCount(signatures, arg.length) && signatures.stream()
+				.noneMatch(signature -> signature.minimumPoints() > 0)) {
 			throw new MyError(loc, Errors.IllegalArgumentNumber, Integer.toString(arg.length),
 					macro.toString());
 		}
@@ -82,6 +83,17 @@ public class MacroProcessor extends CommandProcessor {
 				ambiguous = false;
 			} else if (candidate == best && candidate != Match.NONE) {
 				ambiguous = true;
+			}
+		}
+		if (match == null) {
+			for (MacroSignature signature : signatures) {
+				if (signature.canPack(inputs)) {
+					ambiguous |= match != null;
+					match = signature;
+				}
+			}
+			if (match != null && !ambiguous) {
+				arg = match.pack(arg);
 			}
 		}
 		if (match == null) {

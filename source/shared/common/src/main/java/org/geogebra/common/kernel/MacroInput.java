@@ -24,7 +24,17 @@ import org.geogebra.common.kernel.kernelND.GeoConicND;
 import org.geogebra.common.kernel.kernelND.GeoConicNDConstants;
 
 /** Optional shape restriction on an input of a custom tool. */
-public record MacroInput(int vertices, Shape shape) {
+public record MacroInput(int vertices, Shape shape, int minimumPoints) {
+	public MacroInput(int vertices, Shape shape) {
+		this(vertices, shape, 0);
+	}
+
+	public static MacroInput points(int minimum) {
+		if (minimum < 1) {
+			throw new IllegalArgumentException("Points(" + minimum + ")");
+		}
+		return new MacroInput(0, null, minimum);
+	}
 	public static final MacroInput ANY = new MacroInput(0, null);
 
 	public enum Shape {
@@ -58,6 +68,10 @@ public record MacroInput(int vertices, Shape shape) {
 	}
 
 	public boolean matches(Object input) {
+		if (minimumPoints > 0) {
+			return input instanceof org.geogebra.common.kernel.geos.GeoList list
+					&& list.size() >= minimumPoints && list.elements().allMatch(TestGeo.GEOPOINT::test);
+		}
 		if (vertices > 0) {
 			return input instanceof GeoPolygon polygon && polygon.getPointsLength() == vertices;
 		}
@@ -75,6 +89,9 @@ public record MacroInput(int vertices, Shape shape) {
 
 	public String describe(GeoElement sample, TestGeo type) {
 		var loc = sample.getKernel().getLocalization();
+		if (minimumPoints > 0) {
+			return loc.getMenu("Point") + "… (≥ " + minimumPoints + ")";
+		}
 		if (vertices > 0) {
 			return switch (vertices) {
 				case 3 -> loc.getMenu("Triangle");
@@ -91,10 +108,16 @@ public record MacroInput(int vertices, Shape shape) {
 	}
 
 	public String encode() {
+		if (minimumPoints > 0) {
+			return "P" + minimumPoints;
+		}
 		return shape == null ? Integer.toString(vertices) : shape.name();
 	}
 
 	public static MacroInput parse(String value) {
+		if (value.startsWith("P") && value.length() > 1 && Character.isDigit(value.charAt(1))) {
+			return points(Integer.parseInt(value.substring(1)));
+		}
 		if (value.isEmpty()) {
 			throw new IllegalArgumentException("Empty input restriction");
 		}

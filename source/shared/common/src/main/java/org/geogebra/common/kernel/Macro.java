@@ -665,7 +665,11 @@ public class Macro {
 
 	/** Sets the restriction on a draft or newly loaded construction. */
 	public void setInputRestriction(int slot, MacroInput restriction) {
-		if (!restriction.equals(MacroInput.ANY)
+		if (restriction.minimumPoints() > 0) {
+			if (slot != macroInput.length - 1 || !macroInput[slot].isGeoList()) {
+				throw new IllegalArgumentException("Points(n) must be the last input");
+			}
+		} else if (!restriction.equals(MacroInput.ANY)
 				&& !restriction.equals(MacroInput.specific(macroInput[slot]))) {
 			throw new IllegalArgumentException("Input restriction does not match the sample");
 		}

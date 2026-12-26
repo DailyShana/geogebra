@@ -56,11 +56,18 @@ public class ModeMacro {
 	}
 
 	private boolean macroProcess() {
+		return macroProcess(false);
+	}
+
+	private boolean macroProcess(boolean close) {
 		List<MacroSignature> candidates = matchingSignatures();
 		if (candidates.size() == 1) {
 			MacroSignature signature = candidates.get(0);
-			if (ec.selGeos() == signature.size()) {
-				GeoElement[] res = kernel.useMacro(null, signature, ec.getSelectedGeos(),
+			if (close || ec.selGeos() == signature.size()
+					&& signature.matches(selection.getSelectedGeoList())) {
+				GeoElement[] selected = ec.getSelectedGeos();
+				GeoElement[] res = kernel.useMacro(null, signature,
+						close ? signature.pack(selected) : selected,
 						macro.usesDefaultOutputStyle());
 				if (res != null && macro.getSharedOutputStyle(
 						kernel.getConstruction().getConstructionDefaults()) != null) {
@@ -77,15 +84,15 @@ public class ModeMacro {
 
 	private List<MacroSignature> matchingSignatures() {
 		return !macro.isShowInToolBar() ? List.of() : macro.getSignatures().stream()
-				.filter(signature -> signature.matches(selection.getSelectedGeoList())).toList();
+				.filter(signature -> signature.matchesSelection(selection.getSelectedGeoList())).toList();
 	}
 
 	private TestGeo commonNextType(List<MacroSignature> candidates, int index) {
-		if (candidates.isEmpty() || candidates.stream().anyMatch(signature -> index >= signature.size())) {
+		if (candidates.isEmpty() || candidates.stream().anyMatch(signature -> index >= signature.size() && !signature.collecting(index))) {
 			return null;
 		}
-		TestGeo type = candidates.get(0).type(index);
-		return candidates.stream().allMatch(signature -> signature.type(index) == type)
+		TestGeo type = candidates.get(0).selectionType(index);
+		return candidates.stream().allMatch(signature -> signature.selectionType(index) == type)
 				? type : null;
 	}
 
@@ -104,13 +111,25 @@ public class ModeMacro {
 			Hits hits0, final AsyncOperation<Boolean> callback2, boolean selPreview) {
 		int index = ec.selGeos();
 		List<MacroSignature> candidates = matchingSignatures().stream()
-				.filter(signature -> index < signature.size()).toList();
+				.filter(signature -> index < signature.size() || signature.collecting(index)).toList();
 		if (candidates.isEmpty()) {
 			return false;
 		}
+		if (!selPreview && candidates.size() == 1) {
+			MacroSignature candidate = candidates.get(0);
+			var selected = selection.getSelectedGeoList();
+			if (candidate.collecting(index) && index >= candidate.size()
+					&& hits0.contains(selected.get(candidate.size() - 1))) {
+				boolean done = candidate.canPack(selected) && macroProcess(true);
+				if (callback2 != null) {
+					callback2.callback(done);
+				}
+				return done;
+			}
+		}
 		TestGeo next = commonNextType(candidates, index);
 		Hits hits = hits0;
-		if (candidates.stream().anyMatch(signature -> signature.type(index) == TestGeo.GEOPOLYHEDRON)) {
+		if (candidates.stream().anyMatch(signature -> signature.selectionType(index) == TestGeo.GEOPOLYHEDRON)) {
 			hits = hits0.getPolyhedronsIncludingMetaHits();
 			if (next != TestGeo.GEOPOLYHEDRON) {
 				for (GeoElement hit : hits0) {
@@ -122,7 +141,7 @@ public class ModeMacro {
 		}
 		boolean objectFound = ec.handleAddSelected(hits, index + 1, false,
 				selection.getSelectedGeoList(), geo -> candidates.stream()
-						.anyMatch(signature -> signature.accepts(index, geo)), selPreview) == 1;
+						.anyMatch(signature -> signature.acceptsSelection(index, geo)), selPreview) == 1;
 
 		// we're done if in selection preview
 		if (selPreview) {
@@ -134,13 +153,13 @@ public class ModeMacro {
 
 		// only one point needed: try to create it
 		if (!objectFound
-				&& candidates.stream().anyMatch(signature -> signature.type(index) == TestGeo.GEOPOINT
-						|| signature.type(index) == TestGeo.GEOPOINTND)) {
+				&& candidates.stream().anyMatch(signature -> signature.selectionType(index) == TestGeo.GEOPOINT
+						|| signature.selectionType(index) == TestGeo.GEOPOINTND)) {
 			GeoPointND newPoint = ec.createNewPoint(hits, true, false, true, false, false);
 			if (newPoint != null) {
 				GeoElement point = newPoint.toGeoElement();
 				ec.resetPointCreated();
-				if (candidates.stream().anyMatch(signature -> signature.accepts(index, point))) {
+				if (candidates.stream().anyMatch(signature -> signature.acceptsSelection(index, point))) {
 					objectFound = selection.addToSelectionList(selection.getSelectedGeoList(),
 							point, index + 1) == 1;
 				} else {
