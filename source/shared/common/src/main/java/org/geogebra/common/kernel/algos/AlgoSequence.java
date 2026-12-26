@@ -23,7 +23,6 @@ import org.geogebra.common.kernel.arithmetic.ReplaceChildrenByValues;
 import org.geogebra.common.kernel.commands.Commands;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoList;
-import org.geogebra.common.kernel.geos.GeoLine;
 import org.geogebra.common.kernel.geos.GeoNumberValue;
 import org.geogebra.common.kernel.geos.GeoNumeric;
 import org.geogebra.common.kernel.kernelND.GeoElementND;
@@ -338,10 +337,6 @@ public class AlgoSequence extends AlgoElement implements SetRandomValue {
 	}
 
 	private void copyDrawAlgo(GeoElement listElement) {
-		if (listElement instanceof GeoLine target && expression instanceof GeoLine source
-				&& source.getParentAlgorithm() instanceof AlgoJoinPoints) {
-			target.captureSequenceSpan(source);
-		}
 		AlgoElement drawAlgo = expression.getDrawAlgorithm();
 		if (listElement instanceof GeoNumeric && drawAlgo instanceof DrawInformationAlgo) {
 			DrawInformationAlgo algoCopy = ((DrawInformationAlgo) drawAlgo).copy();

@@ -62,7 +62,6 @@ import org.geogebra.common.kernel.prover.NoSymbolicParametersException;
 import org.geogebra.common.kernel.prover.polynomial.PPolynomial;
 import org.geogebra.common.kernel.prover.polynomial.PVariable;
 import org.geogebra.common.plugin.GeoClass;
-import org.geogebra.common.euclidian.LineDisplayRange;
 import org.geogebra.common.plugin.Operation;
 import org.geogebra.common.util.DoubleUtil;
 import org.geogebra.common.util.ExtendedBoolean;
@@ -113,22 +112,6 @@ public class GeoLine extends GeoVec3D
 
 	public static final int DEFAULT_EXTENSION_PERCENT = 10;
 	private boolean displayRangeLimited;
-	private LineDisplayRange sequenceSpan;
-
-	/** Sequence reuses one expression. Snapshot its defining points before advancing. */
-	public void captureSequenceSpan(GeoLine expression) {
-		GeoPoint a = expression.getStartPoint();
-		GeoPoint b = expression.getEndPoint();
-		if (a != null && b != null && a.isFinite() && b.isFinite()) {
-			sequenceSpan = new LineDisplayRange(a.inhomX, a.inhomY, b.inhomX, b.inhomY);
-		} else {
-			sequenceSpan = null;
-		}
-	}
-
-	public LineDisplayRange getSequenceSpan() {
-		return sequenceSpan;
-	}
 	private int extensionPercent = DEFAULT_EXTENSION_PERCENT;
 
 	public boolean isDisplayRangeLimited() {
@@ -673,7 +656,6 @@ public class GeoLine extends GeoVec3D
 		super.set(geo);
 
 		GeoLine l = (GeoLine) geo;
-		sequenceSpan = l.sequenceSpan;
 		parameter = l.parameter;
 		equationForm = l.equationForm;
 		reuseDefinition(geo);

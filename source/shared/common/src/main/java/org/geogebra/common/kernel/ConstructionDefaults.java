@@ -730,9 +730,6 @@ public class ConstructionDefaults implements SettingListener<LabelSettings> {
 	 * @return its appearance preset, if there is one
 	 */
 	public GeoElement getMacroOutputStyle(GeoElement output) {
-		if (output instanceof GeoList list && list.getElementType() == GeoClass.LINE) {
-			return getDefaultGeo(DEFAULT_LINE);
-		}
 		int type = getDefaultType(output);
 		return type == DEFAULT_LINE && !output.isGeoLine() ? null : getDefaultGeo(type);
 	}

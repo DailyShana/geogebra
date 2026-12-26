@@ -44,9 +44,6 @@ import org.geogebra.common.jre.headless.DialogManagerNoGui;
 import org.geogebra.common.jre.io.MyXMLioJre;
 import org.geogebra.common.kernel.ConstructionDefaults;
 import org.geogebra.common.kernel.Macro;
-import org.geogebra.common.euclidian.LineDisplayRange;
-import org.geogebra.common.kernel.geos.GeoLine;
-import org.geogebra.common.kernel.geos.GeoList;
 import org.geogebra.common.kernel.MacroCompiler;
 import org.geogebra.common.kernel.MacroSource;
 import org.geogebra.common.kernel.MacroInput;
@@ -75,11 +72,6 @@ class MacroSignaturesTest extends BaseUnitTest {
 				"n=Length(P)\nL=Sequence(Line(P(i),P(Mod(i,n)+1)),i,1,n)", List.of("L"));
 		var tool = MacroCompiler.compile(getKernel(), source);
 		tool.setCommandName("RingLines");
-		tool.setUseDefaultOutputStyle(true);
-		var defaults = getConstruction().getConstructionDefaults();
-		GeoLine preset = (GeoLine) tool.getSharedOutputStyle(defaults);
-		preset.setDisplayRangeLimited(true);
-		preset.setExtensionPercent(0);
 		getKernel().addMacro(tool);
 		getApp().updateCommandDictionary();
 		GeoElement a = add("A=(0,0)");
@@ -98,17 +90,11 @@ class MacroSignaturesTest extends BaseUnitTest {
 		assertEquals(4, controller.selGeos());
 		click(controller, a);
 		assertEquals(0, controller.selGeos());
-		GeoList lines = (GeoList) evaluate("R=RingLines(A,B,C,D)")[0];
-		assertEquals(4, lines.size());
-		assertEquals(new LineDisplayRange(0, 0, 3, 0),
-				LineDisplayRange.of((GeoLine) lines.get(0), view));
+		assertEquals(4, ((org.geogebra.common.kernel.geos.GeoList)
+				evaluate("RingLines(A,B,C,D)")[0]).size());
 		var api = getApp().getGgbApi();
 		api.setBase64(api.getBase64());
 		assertEquals(source, getKernel().getMacro("RingLines").getSource());
-		api.setCoords("A", 1, 1);
-		GeoList restored = (GeoList) getKernel().lookupLabel("R");
-		assertEquals(new LineDisplayRange(0, 1, 1, 1),
-				LineDisplayRange.of((GeoLine) restored.get(3), view));
 		assertEquals(3, ((org.geogebra.common.kernel.geos.GeoList)
 				evaluate("RingLines({A,B,C})")[0]).size());
 	}

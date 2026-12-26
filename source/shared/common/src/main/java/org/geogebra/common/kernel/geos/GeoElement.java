@@ -4781,9 +4781,6 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 				sb.attr("extension", line.getExtensionPercent());
 			}
 		}
-		if (this instanceof GeoList list) {
-			list.appendLineRange(sb);
-		}
 		if (shouldSaveLineOpacity()) {
 			sb.attr("opacity", lineOpacity);
 		}

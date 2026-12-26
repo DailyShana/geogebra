@@ -27,13 +27,6 @@ public record LineDisplayRange(double x1, double y1, double x2, double y2) {
 		if (!line.isDisplayRangeLimited() || !line.isDefined()) {
 			return null;
 		}
-		LineDisplayRange span = line.getSequenceSpan();
-		if (span != null) {
-			double factor = line.getExtensionPercent() / 100.0;
-			double x = (span.x2 - span.x1) * factor;
-			double y = (span.y2 - span.y1) * factor;
-			return new LineDisplayRange(span.x1 - x, span.y1 - y, span.x2 + x, span.y2 + y);
-		}
 		// Defining points are stored separately from intersections and path points.
 		var points = line.getPointsOnLine();
 		int count = points == null ? 0 : points.size();
