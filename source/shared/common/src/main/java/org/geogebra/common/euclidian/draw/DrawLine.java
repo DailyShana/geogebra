@@ -21,6 +21,8 @@ import java.util.Objects;
 
 import org.geogebra.common.awt.AwtFactory;
 import org.geogebra.common.awt.GArea;
+import org.geogebra.common.awt.GColor;
+import org.geogebra.common.awt.GGeneralPath;
 import org.geogebra.common.awt.GGraphics2D;
 import org.geogebra.common.awt.GLine2D;
 import org.geogebra.common.awt.GPoint2D;
@@ -74,6 +76,8 @@ public class DrawLine extends SetDrawable implements Previewable {
 	// private double [] coeffs = new double[3];
 
 	private GLine2D line;
+	private GLine2D fullLine;
+	private GGeneralPath extensions;
 	private LineDisplayRange range;
 	private GPoint2D[] clipPoints;
 
@@ -247,6 +251,9 @@ public class DrawLine extends SetDrawable implements Previewable {
 		// take line g here, not geo this object may be used for conics too
 		range = currentRange();
 		isVisible = geo.isEuclidianVisible();
+		if (range == null || !isVisible) {
+			fullLine = null;
+		}
 		if (isVisible) {
 			labelVisible = getTopLevelGeo().isLabelVisible();
 			updateStrokes(g);
@@ -254,6 +261,7 @@ public class DrawLine extends SetDrawable implements Previewable {
 			Coords equation = g.getCartesianEquationVector(matrix);
 
 			if (equation == null || !equation.isFinite()) {
+				fullLine = null;
 				isVisible = false;
 				return;
 			}
@@ -263,11 +271,14 @@ public class DrawLine extends SetDrawable implements Previewable {
 			gz = equation.getZ();
 
 			if (range == null) {
-				setClippedLine(view.getMinXScreen(), view.getMinYScreen(),
-						view.getMaxXScreen(), view.getMaxYScreen());
-			} else if (!clipRange()) {
-				isVisible = false;
-				return;
+				line = clippedLine(line);
+			} else {
+				// Keep the whole line for construction even when the normal span is off screen.
+				fullLine = clippedLine(fullLine);
+				if (!clipRange()) {
+					isVisible = false;
+					return;
+				}
 			}
 
 			// line on screen?
@@ -289,7 +300,7 @@ public class DrawLine extends SetDrawable implements Previewable {
 
 	// transform line to screen coords
 	// write start and endpoint into (x1,y1), (x2,y2)
-	private void setClippedLine(double minx, double miny, double maxx, double maxy) {
+	private GLine2D clippedLine(GLine2D target) {
 		// first calc two points in screen coords that are on the line
 
 		// abs(slope) < 1
@@ -306,7 +317,7 @@ public class DrawLine extends SetDrawable implements Previewable {
 			y2 = k * x2 + d;
 			p1Pos = LEFT;
 			p2Pos = RIGHT;
-			clipTopBottom(miny, maxy);
+			clipTopBottom(view.getMinYScreen(), view.getMaxYScreen());
 		}
 		// abs(slope) >= 1
 		// x = k y + d
@@ -316,19 +327,20 @@ public class DrawLine extends SetDrawable implements Previewable {
 			k = gy / (gx * view.getScaleRatio());
 			d = view.getXZero() - gz / gx * view.getXscale() - k * view.getYZero();
 
-			y1 = maxy + EuclidianStatic.CLIP_DISTANCE;
+			y1 = view.getMaxYScreen() + EuclidianStatic.CLIP_DISTANCE;
 			x1 = k * y1 + d;
-			y2 = miny - EuclidianStatic.CLIP_DISTANCE;
+			y2 = view.getMinYScreen() - EuclidianStatic.CLIP_DISTANCE;
 			x2 = k * y2 + d;
 			p1Pos = BOTTOM;
 			p2Pos = TOP;
-			clipLeftRight(minx, maxx);
+			clipLeftRight(view.getMinXScreen(), view.getMaxXScreen());
 		}
 
-		if (line == null) {
-			line = AwtFactory.getPrototype().newLine2D();
+		if (target == null) {
+			target = AwtFactory.getPrototype().newLine2D();
 		}
-		line.setLine(x1, y1, x2, y2);
+		target.setLine(x1, y1, x2, y2);
+		return target;
 	}
 
 	// Cohen & Sutherland algorithm for line clipping on a rectangle
@@ -478,8 +490,50 @@ public class DrawLine extends SetDrawable implements Previewable {
 		}
 	}
 
+	private boolean showExtensions() {
+		return fullLine != null && !view.getApplication().isExporting()
+				&& view.getEuclidianController().isGeometryConstructionMode();
+	}
+
+	private void drawExtensions(GGraphics2D g2) {
+		if (!view.intersects(fullLine)) {
+			return;
+		}
+		if (extensions == null) {
+			extensions = AwtFactory.getPrototype().newGeneralPath();
+		}
+		extensions.reset();
+		double ax = fullLine.getX1();
+		double ay = fullLine.getY1();
+		double bx = fullLine.getX2();
+		double by = fullLine.getY2();
+		extensions.moveTo(ax, ay);
+		if (isVisible) {
+			// The two clipping routines can return endpoints in opposite orders.
+			boolean forward = (bx - ax) * (x2 - x1) + (by - ay) * (y2 - y1) >= 0;
+			extensions.lineTo(forward ? x1 : x2, forward ? y1 : y2);
+			extensions.moveTo(forward ? x2 : x1, forward ? y2 : y1);
+		}
+		extensions.lineTo(bx, by);
+		if (isHighlighted()) {
+			g2.setPaint(faded(geo.getSelColor()));
+			g2.setStroke(selStroke);
+			g2.draw(extensions);
+		}
+		g2.setPaint(faded(getObjectColor()));
+		g2.setStroke(objStroke);
+		g2.draw(extensions);
+	}
+
+	private static GColor faded(GColor color) {
+		return color.deriveWithAlpha(color.getAlpha() / 2);
+	}
+
 	@Override
 	public void draw(GGraphics2D g2) {
+		if (showExtensions()) {
+			drawExtensions(g2);
+		}
 		if (isVisible) {
 			if (isHighlighted()) {
 				// draw line
@@ -720,8 +774,7 @@ public class DrawLine extends SetDrawable implements Previewable {
 			gx = ((GeoLine) g).x;
 			gy = ((GeoLine) g).y;
 			gz = ((GeoLine) g).z;
-			setClippedLine(
-					view.getMinXScreen(), view.getMinYScreen(), view.getMaxXScreen(), view.getMaxYScreen());
+			line = clippedLine(line);
 		}
 	}
 
@@ -749,8 +802,9 @@ public class DrawLine extends SetDrawable implements Previewable {
 		if (range != null || g instanceof GeoLine straight && straight.isDisplayRangeLimited()) {
 			updateIfNeeded();
 		}
-		return line != null
-				&& line.intersects(
+		GLine2D hitLine = showExtensions() ? fullLine : line;
+		return hitLine != null
+				&& hitLine.intersects(
 						screenx - hitThreshold, screeny - hitThreshold, 2 * hitThreshold, 2 * hitThreshold);
 	}
 

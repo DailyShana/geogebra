@@ -19,7 +19,10 @@ package org.geogebra.desktop.euclidian;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
+
 import org.geogebra.common.BaseUnitTest;
+import org.geogebra.common.euclidian.EuclidianConstants;
 import org.geogebra.common.jre.headless.AppCommon;
 import org.geogebra.common.kernel.geos.GeoLine;
 import org.geogebra.common.main.App.ExportType;
@@ -33,6 +36,40 @@ class DrawLineExportTest extends BaseUnitTest {
 	@Override
 	public AppCommon createAppCommon() {
 		return new AppDNoGui(new LocalizationD(3), false);
+	}
+
+	@Test
+	void constructionFadesOnlyOutsideTheExtendedRange() {
+		var view = getApp().getEuclidianView1();
+		view.setCoordSystem(0, 0, 50, 50);
+		add("A=(2,-3)");
+		add("B=(6,-3)");
+		GeoLine line = add("f=Line(B,A)");
+		line.setLabelVisible(false);
+		line.setDisplayRangeLimited(true);
+		line.setExtensionPercent(25);
+		line.setLineOpacity(154);
+		line.setLineThickness(8);
+		line.updateRepaint();
+
+		view.setMode(EuclidianConstants.MODE_JOIN);
+		BufferedImage construction = drawObjects();
+		assertEquals(77, construction.getRGB(25, 150) >>> 24);
+		assertEquals(154, construction.getRGB(75, 150) >>> 24);
+		assertEquals(154, construction.getRGB(200, 150) >>> 24);
+		assertEquals(77, construction.getRGB(375, 150) >>> 24);
+
+		view.setMode(EuclidianConstants.MODE_MOVE);
+		BufferedImage normal = drawObjects();
+		assertEquals(0, normal.getRGB(25, 150) >>> 24);
+		assertEquals(154, normal.getRGB(200, 150) >>> 24);
+		assertEquals(0, normal.getRGB(375, 150) >>> 24);
+	}
+
+	private BufferedImage drawObjects() {
+		var image = new GBufferedImageD(400, 300, BufferedImage.TYPE_INT_ARGB);
+		getApp().getEuclidianView1().drawObjects(image.createGraphics());
+		return GBufferedImageD.getAwtBufferedImage(image);
 	}
 
 	@Test
@@ -53,6 +90,7 @@ class DrawLineExportTest extends BaseUnitTest {
 		line.setDisplayRangeLimited(true);
 		line.setExtensionPercent(0);
 		line.updateRepaint();
+		view.setMode(EuclidianConstants.MODE_INTERSECT);
 
 		var image = GBufferedImageD.getAwtBufferedImage(
 				view.getExportImage(1, true, ExportType.PNG));

@@ -733,6 +733,14 @@ public abstract class EuclidianController implements SpecialPointsListener {
 		return mode;
 	}
 
+	/** @return whether a construction tool is active, including during temporary panning */
+	public boolean isGeometryConstructionMode() {
+		int activeMode = temporaryMode ? oldMode : mode;
+		return activeMode == EuclidianConstants.MODE_MACRO
+				? modeMacro != null && modeMacro.hasGeometricOutput()
+				: EuclidianConstants.isBuiltInConstructionMode(activeMode);
+	}
+
 	/**
 	 * @param newMode
 	 *            app mode

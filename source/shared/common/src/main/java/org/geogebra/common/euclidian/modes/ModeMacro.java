@@ -16,6 +16,7 @@
 
 package org.geogebra.common.euclidian.modes;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.geogebra.common.euclidian.EuclidianConstants;
@@ -39,6 +40,7 @@ import org.geogebra.common.util.AsyncOperation;
  */
 public class ModeMacro {
 	protected Macro macro;
+	private boolean hasGeometricOutput;
 	private EuclidianController ec;
 	private Kernel kernel;
 	private Localization localization;
@@ -219,6 +221,15 @@ public class ModeMacro {
 	public void setMode(int mode1) {
 		int macroID = mode1 - EuclidianConstants.MACRO_MODE_ID_OFFSET;
 		macro = kernel.getMacro(macroID);
+		hasGeometricOutput = macro.getSignatures().stream()
+				.flatMap(signature -> Arrays.stream(signature.getTool().getMacroOutput()))
+				.anyMatch(output -> MacroPreview.isGeometry(output)
+						|| (output.isPath() && output.isDrawable()));
+	}
+
+	/** @return whether at least one signature constructs geometry on the canvas */
+	public boolean hasGeometricOutput() {
+		return hasGeometricOutput;
 	}
 
 	/**

@@ -19,11 +19,16 @@ package org.geogebra.common.euclidian;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.geogebra.common.AppCommonFactory;
+import org.geogebra.common.awt.AwtFactory;
+import org.geogebra.common.euclidian.draw.SvgGraphics;
 import org.geogebra.common.io.XMLStringBuilder;
 import org.geogebra.common.kernel.ConstructionDefaults;
+import org.geogebra.common.kernel.Macro;
+import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoLine;
 import org.geogebra.common.kernel.geos.GeoPoint;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +47,98 @@ class LineDisplayRangeTest extends BaseEuclidianControllerTest {
 		line = add("f=Line(A,B)");
 		line.setDisplayRangeLimited(true);
 		line.setExtensionPercent(0);
+	}
+
+	@Test
+	void pointOnExtensionExpandsRangeAfterSwitchingBackToMove() {
+		setMode(EuclidianConstants.MODE_POINT_ON_OBJECT);
+		click(400, 150);
+		GeoPoint point = (GeoPoint) lookup("C");
+		assertSame(line, point.getPath());
+		setMode(EuclidianConstants.MODE_MOVE);
+		assertTrue(getDrawable(line).hit(375, 150, 2));
+		assertFalse(getDrawable(line).hit(425, 150, 2));
+	}
+
+	@Test
+	void intersectionOnExtensionExpandsRange() {
+		add("g: x=8");
+		setMode(EuclidianConstants.MODE_INTERSECT);
+		click(400, 150);
+		assertEquals(new LineDisplayRange(2, -3, 8, -3), LineDisplayRange.of(line, view));
+	}
+
+	@Test
+	void cancellingConstructionRemovesTemporaryPointOnExtension() {
+		getApp().setUndoActive(true);
+		setMode(EuclidianConstants.MODE_SEGMENT);
+		click(400, 150);
+		assertSame(line, ((GeoPoint) lookup("C")).getPath());
+		setMode(EuclidianConstants.MODE_MOVE);
+		assertNull(lookup("C"));
+		assertFalse(getDrawable(line).hit(400, 150, 2));
+	}
+
+	@Test
+	void extensionsOnlyAffectConstructionHits() {
+		Drawable drawable = getDrawable(line);
+		setMode(EuclidianConstants.MODE_PARALLEL);
+		assertTrue(drawable.hit(400, 150, 2));
+		assertFalse(drawable.intersectsRectangle(
+				AwtFactory.getPrototype().newRectangle(390, 140, 20, 20)));
+		assertEquals(200, drawable.getBounds().getWidth(), 0.01);
+		for (int mode : new int[] {EuclidianConstants.MODE_MOVE, EuclidianConstants.MODE_DISTANCE,
+				EuclidianConstants.MODE_DELETE, EuclidianConstants.MODE_SHOW_HIDE_OBJECT,
+				EuclidianConstants.MODE_TRANSLATE_VIEW}) {
+			setMode(mode);
+			assertFalse(drawable.hit(400, 150, 2));
+		}
+	}
+
+	@Test
+	void customToolKeepsExtensionsDuringTemporaryPan() throws Exception {
+		Macro macro = new Macro(getKernel(), "ThroughPoints",
+				new GeoElement[] {lookup("A"), lookup("B")}, new GeoElement[] {line});
+		getKernel().addMacro(macro);
+		setMode(EuclidianConstants.MACRO_MODE_ID_OFFSET + getKernel().getMacroID(macro));
+		assertTrue(getDrawable(line).hit(400, 150, 2));
+		ec.beginTemporaryMode();
+		view.setMode(EuclidianConstants.MODE_TRANSLATE_VIEW);
+		assertTrue(getDrawable(line).hit(400, 150, 2));
+	}
+
+	@Test
+	void customMeasurementDoesNotShowExtensions() throws Exception {
+		GeoElement distance = add("n=Distance(A,B)");
+		Macro macro = new Macro(getKernel(), "MeasurePoints",
+				new GeoElement[] {lookup("A"), lookup("B")}, new GeoElement[] {distance});
+		getKernel().addMacro(macro);
+		setMode(EuclidianConstants.MACRO_MODE_ID_OFFSET + getKernel().getMacroID(macro));
+		assertFalse(getDrawable(line).hit(400, 150, 2));
+	}
+
+	@Test
+	void offscreenVerticalSpanStillHasVisibleExtension() {
+		add("C=(4,2)");
+		add("D=(4,6)");
+		GeoLine vertical = add("g=Line(D,C)");
+		vertical.setDisplayRangeLimited(true);
+		assertFalse(drawLine(vertical).contains("<path"));
+		setMode(EuclidianConstants.MODE_POINT);
+		assertTrue(drawLine(vertical).contains("<path"));
+		assertTrue(getDrawable(vertical).hit(200, 150, 2));
+		assertNull(getDrawable(vertical).getBounds());
+		vertical.setEuclidianVisible(false);
+		vertical.updateRepaint();
+		assertFalse(drawLine(vertical).contains("<path"));
+	}
+
+	private String drawLine(GeoLine geo) {
+		Drawable drawable = getDrawable(geo);
+		drawable.updateIfNeeded();
+		SvgGraphics graphics = new SvgGraphics(view.getWidth(), view.getHeight());
+		drawable.draw(graphics);
+		return graphics.toString();
 	}
 
 	@Test
