@@ -29,6 +29,7 @@ import org.geogebra.common.main.App.ExportType;
 import org.geogebra.desktop.awt.GBufferedImageD;
 import org.geogebra.desktop.headless.AppDNoGui;
 import org.geogebra.desktop.main.LocalizationD;
+import org.geogebra.test.TestEvent;
 import org.junit.jupiter.api.Test;
 
 class DrawLineExportTest extends BaseUnitTest {
@@ -64,6 +65,33 @@ class DrawLineExportTest extends BaseUnitTest {
 		assertEquals(0, normal.getRGB(25, 150) >>> 24);
 		assertEquals(154, normal.getRGB(200, 150) >>> 24);
 		assertEquals(0, normal.getRGB(375, 150) >>> 24);
+	}
+
+	@Test
+	void hoverRevealsExtensionsOnlyOnScreenAndSelectionDoesNotKeepThemVisible() {
+		var view = getApp().getEuclidianView1();
+		view.setCoordSystem(0, 0, 50, 50);
+		getApp().getGgbApi().setAxesVisible(false, false);
+		getApp().getGgbApi().setGridVisible(false);
+		add("A=(2,-3)");
+		add("B=(6,-3)");
+		GeoLine line = add("f=Line(A,B)");
+		line.setDisplayRangeLimited(true);
+		line.setExtensionPercent(0);
+		line.setLineThickness(8);
+		line.setLabelVisible(false);
+		line.updateRepaint();
+		var controller = view.getEuclidianController();
+		controller.wrapMouseMoved(new TestEvent(180, 150));
+		controller.wrapMouseMoved(new TestEvent(375, 150));
+		assertEquals(line.getLineOpacity() / 2, drawObjects().getRGB(375, 150) >>> 24);
+		var png = GBufferedImageD.getAwtBufferedImage(
+				view.getExportImage(1, true, ExportType.PNG));
+		assertEquals(0, png.getRGB(375, 150) >>> 24);
+		assertEquals(line.getLineOpacity() / 2, drawObjects().getRGB(375, 150) >>> 24);
+		getApp().getSelectionManager().addSelectedGeo(line);
+		controller.wrapMouseMoved(new TestEvent(375, 200));
+		assertEquals(0, drawObjects().getRGB(375, 150) >>> 24);
 	}
 
 	private BufferedImage drawObjects() {

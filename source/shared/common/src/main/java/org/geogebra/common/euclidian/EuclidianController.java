@@ -58,6 +58,7 @@ import org.geogebra.common.euclidian.draw.DrawConic;
 import org.geogebra.common.euclidian.draw.DrawConicPart;
 import org.geogebra.common.euclidian.draw.DrawInline;
 import org.geogebra.common.euclidian.draw.DrawInlineTable;
+import org.geogebra.common.euclidian.draw.DrawLine;
 import org.geogebra.common.euclidian.draw.DrawMindMap;
 import org.geogebra.common.euclidian.draw.DrawPoint;
 import org.geogebra.common.euclidian.draw.DrawPolyLine;
@@ -304,6 +305,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	protected Coords translationVec;
 	protected Hits tempArrayList = new Hits();
 	protected Hits highlightedGeos = new Hits();
+	private GeoLine hoveredLimitedLine;
 	protected final ArrayList<GeoElement> justCreatedGeos = new ArrayList<>();
 	protected boolean temporaryMode = false;
 	private int autoPenMode;
@@ -748,6 +750,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	 *            type of mode setting event
 	 */
 	public void setMode(int newMode, ModeSetter ms) {
+		hoveredLimitedLine = null;
 		if (getModeChangeListener() != null && !temporaryMode) {
 			getModeChangeListener().onModeChange(newMode);
 		}
@@ -6307,12 +6310,57 @@ public abstract class EuclidianController implements SpecialPointsListener {
 		view.setCursor(HIT);
 	}
 
+	/** @return whether the move tool should reveal this line's extensions */
+	public boolean isHoveredLimitedLine(GeoElement geo) {
+		return hoveredLimitedLine == geo;
+	}
+
+	/** Discard hover when the line disappears or loses its restricted span. */
+	public void clearLineHover(GeoElement geo) {
+		if (hoveredLimitedLine == geo) {
+			hoveredLimitedLine = null;
+		}
+	}
+
+	private boolean updateLineHover(Hits topHits, PointerEventType type) {
+		GeoLine previous = hoveredLimitedLine;
+		if (mode != EuclidianConstants.MODE_MOVE || type == PointerEventType.TOUCH
+				|| mouseIsOverLabel) {
+			hoveredLimitedLine = null;
+		} else {
+			int threshold = app.getCapturingThreshold(type);
+			// Keep following the line across endpoints, even when a point wins the hit test.
+			if (previous != null && view.getDrawableFor(previous) instanceof DrawLine draw
+					&& draw.hitFullLine(mouseLoc.x, mouseLoc.y, threshold)) {
+				return false;
+			}
+			hoveredLimitedLine = null;
+			for (GeoElement hit : topHits) {
+				if (hit instanceof GeoLine line && line.isDisplayRangeLimited()
+						&& view.getDrawableFor(line) instanceof DrawLine draw
+						&& draw.hitFullLine(mouseLoc.x, mouseLoc.y, threshold)) {
+					hoveredLimitedLine = line;
+					break;
+				}
+			}
+		}
+		return previous != hoveredLimitedLine;
+	}
+
+	private void resetLineHover() {
+		if (hoveredLimitedLine != null) {
+			hoveredLimitedLine = null;
+			view.repaintView();
+		}
+	}
+
 	protected void processMouseMoved(@NonNull AbstractEvent event) {
 		boolean repaintNeeded;
 
 		// reset icon
 		if (hitResetIcon()) {
 			view.setToolTipText(localization.getPlainTooltip("resetConstruction"));
+			resetLineHover();
 			setHitCursor();
 			return;
 		}
@@ -6327,6 +6375,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 				view.setToolTipText(localization.getPlainTooltip("Pause"));
 			}
 
+			resetLineHover();
 			setHitCursor();
 			view.repaintView();
 			return;
@@ -6334,6 +6383,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 		if (!(event instanceof EmulatedEvent)) {
 			for (GeoElement hit : view.getHits().getTopHits()) {
 				if (overComboBox(event, hit)) {
+					resetLineHover();
 					return;
 				}
 			}
@@ -6366,6 +6416,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 			if (view.getBoundingBox() != null) {
 				if (handleBoundingBoxHandlerHit(event)) {
+					resetLineHover();
 					return;
 				}
 			}
@@ -6405,6 +6456,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 		Hits tempFullHits = hits.cloneHits();
 
 		hits = hits.getTopHits();
+		repaintNeeded |= updateLineHover(hits, event.getType());
 
 		if (hits.size() == 1) {
 			GeoElement hit = hits.get(0);
@@ -6542,6 +6594,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	 * @param event mouse exit event
 	 */
 	public void wrapMouseExited(@Nullable AbstractEvent event) {
+		resetLineHover();
 		if (isTextfieldHasFocus()) {
 			return;
 		}
@@ -8435,6 +8488,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	 *            whether to start capturing events (HTML5)
 	 */
 	public void wrapMouseDragged(AbstractEvent event, boolean startCapture) {
+		resetLineHover();
 		if (penMode(mode)) {
 			getPen().handleMouseDraggedForPenMode(event);
 			return;
@@ -12320,6 +12374,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 	 *            construction element
 	 */
 	public void clear(GeoElement geo) {
+		clearLineHover(geo);
 		handleAddSelectedArrayList.remove(geo);
 		highlightedGeos.remove(geo);
 		tempArrayList.remove(geo);

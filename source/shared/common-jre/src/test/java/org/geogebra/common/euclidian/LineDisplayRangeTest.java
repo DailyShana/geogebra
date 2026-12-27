@@ -31,6 +31,7 @@ import org.geogebra.common.kernel.Macro;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoLine;
 import org.geogebra.common.kernel.geos.GeoPoint;
+import org.geogebra.test.TestEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -47,6 +48,83 @@ class LineDisplayRangeTest extends BaseEuclidianControllerTest {
 		line = add("f=Line(A,B)");
 		line.setDisplayRangeLimited(true);
 		line.setExtensionPercent(0);
+	}
+
+	@Test
+	void hoverMustStartOnVisibleSpanAndDoesNotExpandHits() {
+		moveTo(400, 150);
+		assertFalse(ec.isHoveredLimitedLine(line));
+		moveTo(300, 150);
+		assertFalse(ec.isHoveredLimitedLine(line));
+		moveTo(180, 150);
+		assertTrue(ec.isHoveredLimitedLine(line));
+		moveTo(300, 150);
+		assertTrue(ec.isHoveredLimitedLine(line));
+		moveTo(400, 150);
+		assertTrue(ec.isHoveredLimitedLine(line));
+		assertFalse(getDrawable(line).hit(400, 150, 2));
+		moveTo(400, 200);
+		assertFalse(ec.isHoveredLimitedLine(line));
+	}
+
+	@Test
+	void crossingKeepsOriginalLineUntilPointerLeavesIt() {
+		add("C=(8,-1)");
+		add("D=(8,-5)");
+		GeoLine vertical = add("g=Line(C,D)");
+		vertical.setDisplayRangeLimited(true);
+		moveTo(170, 150);
+		moveTo(400, 150);
+		assertTrue(ec.isHoveredLimitedLine(line));
+		assertFalse(ec.isHoveredLimitedLine(vertical));
+		assertTrue(view.getHits().contains(vertical));
+		assertFalse(view.getHits().contains(line));
+		moveTo(400, 200);
+		assertTrue(ec.isHoveredLimitedLine(vertical));
+		assertFalse(ec.isHoveredLimitedLine(line));
+	}
+
+	@Test
+	void hoverClearsOnExitModeChangeAndDrag() {
+		moveTo(180, 150);
+		ec.wrapMouseExited(null);
+		assertFalse(ec.isHoveredLimitedLine(line));
+		moveTo(180, 150);
+		setMode(EuclidianConstants.MODE_JOIN);
+		setMode(EuclidianConstants.MODE_MOVE);
+		moveTo(400, 150);
+		assertFalse(ec.isHoveredLimitedLine(line));
+		moveTo(180, 150);
+		assertTrue(ec.isHoveredLimitedLine(line));
+		dragStart(180, 150);
+		drag(180, 200);
+		assertFalse(ec.isHoveredLimitedLine(line));
+		dragEnd(180, 200);
+	}
+
+	@Test
+	void hoverClearsWhenLineDisappearsOrBecomesUnlimited() {
+		moveTo(180, 150);
+		line.setDisplayRangeLimited(false);
+		getDrawable(line).updateIfNeeded();
+		assertFalse(ec.isHoveredLimitedLine(line));
+		line.setDisplayRangeLimited(true);
+		moveTo(180, 150);
+		assertTrue(ec.isHoveredLimitedLine(line));
+		line.setEuclidianVisible(false);
+		line.updateRepaint();
+		getDrawable(line).updateIfNeeded();
+		assertFalse(ec.isHoveredLimitedLine(line));
+		line.setEuclidianVisible(true);
+		line.updateRepaint();
+		moveTo(180, 150);
+		assertTrue(ec.isHoveredLimitedLine(line));
+		line.remove();
+		assertFalse(ec.isHoveredLimitedLine(line));
+	}
+
+	private void moveTo(int x, int y) {
+		ec.wrapMouseMoved(new TestEvent(x, y));
 	}
 
 	@Test

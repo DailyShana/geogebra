@@ -251,7 +251,8 @@ public class DrawLine extends SetDrawable implements Previewable {
 		// take line g here, not geo this object may be used for conics too
 		range = currentRange();
 		isVisible = geo.isEuclidianVisible();
-		if (range == null || !isVisible) {
+		if (fullLine != null && (range == null || !isVisible)) {
+			view.getEuclidianController().clearLineHover(geo);
 			fullLine = null;
 		}
 		if (isVisible) {
@@ -490,9 +491,8 @@ public class DrawLine extends SetDrawable implements Previewable {
 		}
 	}
 
-	private boolean showExtensions() {
-		return fullLine != null && !view.getApplication().isExporting()
-				&& view.getEuclidianController().isGeometryConstructionMode();
+	private boolean canShowExtensions() {
+		return fullLine != null && !view.getApplication().isExporting();
 	}
 
 	private void drawExtensions(GGraphics2D g2) {
@@ -531,7 +531,9 @@ public class DrawLine extends SetDrawable implements Previewable {
 
 	@Override
 	public void draw(GGraphics2D g2) {
-		if (showExtensions()) {
+		if (canShowExtensions()
+				&& (view.getEuclidianController().isGeometryConstructionMode()
+				|| view.getEuclidianController().isHoveredLimitedLine(geo))) {
 			drawExtensions(g2);
 		}
 		if (isVisible) {
@@ -793,6 +795,12 @@ public class DrawLine extends SetDrawable implements Previewable {
 		// do nothing
 	}
 
+	/** Test the extended line for hover continuity without expanding move-tool hits. */
+	public boolean hitFullLine(int x, int y, int threshold) {
+		return fullLine != null && geo.isEuclidianVisible()
+				&& fullLine.intersects(x - threshold, y - threshold, 2 * threshold, 2 * threshold);
+	}
+
 	/**
 	 * was this object clicked at? (mouse pointer location (x,y) in screen
 	 * coords)
@@ -802,7 +810,8 @@ public class DrawLine extends SetDrawable implements Previewable {
 		if (range != null || g instanceof GeoLine straight && straight.isDisplayRangeLimited()) {
 			updateIfNeeded();
 		}
-		GLine2D hitLine = showExtensions() ? fullLine : line;
+		GLine2D hitLine = canShowExtensions() && view.getEuclidianController()
+				.isGeometryConstructionMode() ? fullLine : line;
 		return hitLine != null
 				&& hitLine.intersects(
 						screenx - hitThreshold, screeny - hitThreshold, 2 * hitThreshold, 2 * hitThreshold);
