@@ -268,29 +268,6 @@ jobs:
           sha256sum -c -- *.sha256
           shopt -s nullglob
           assets=(*-portable.zip *.exe *.msi *-portable.zip.sha256 *.exe.sha256 *.msi.sha256)
-          notes=$(cat <<'NOTES'
-          ## 本次更新
-
-          - 直线、射线、线段、圆等对象的标签可以沿对象拖动，并可在允许的偏移范围内移动。保存后再次打开文件时会恢复标签位置。
-          - 拖到允许范围边缘的标签仍可沿边缘移动。手动摆放后，标签随画布平移保持相对位置。
-          - 调整 LaTeX 标签的默认位置，并修复分式等较高公式靠近绘图区边缘时被裁切的问题。
-
-          ## Windows 手动升级与自定义工具兼容性
-
-          如果更新器提示需要手动安装，请关闭 GeoGebra，下载并运行 `GeoGebra-Classic-5-Windows-x86_64-Setup.exe`。使用 MSI 的用户请先卸载旧版 MSI。首次启用 Windows 原生 `.ggb` 和单工具 `.ggt` 预览需要安装新版。
-
-          **请勿在旧版 mod 或官方版 GeoGebra 5.4 中保存设置。** Windows 安装版共用 `%APPDATA%\GeoGebra 5.4\prefs\macros.ggt`。旧版写回该文件时，可能丢失新版工具的额外签名、输入类型限制和提示文字。
-
-          切换版本前，请在新版中保存设置，再将上述文件复制到设置目录以外。也可在「工具 → 管理工具」中选中工具名称行，点击「另存为」单独备份。避免用旧版覆盖新版的 `.ggt` 和 `.ggb` 文件。
-
-          ## Windows manual upgrade and custom tool compatibility
-
-          If the updater requests a manual upgrade, close GeoGebra and run Setup. Uninstall an older MSI first. Install the new version to enable the Windows preview pane for `.ggb` and single-tool `.ggt` files.
-
-          **Saving settings in an older mod or official GeoGebra 5.4 can overwrite the shared `macros.ggt`** and discard extra signatures, input restrictions and prompts. Before switching, save settings in the new version and copy that file outside the preferences folder. Avoid overwriting newer `.ggt` and `.ggb` files in older versions.
-          NOTES
-          )
-          notes+=$'\n\n'"Linux and Windows x86-64 portable ZIPs and Windows EXE and MSI installers built from $GITHUB_SHA."
           latest=true
           if [[ -f geogebra-windows-update.properties ]]; then
             # Older clients need the signed feed to offer the installer, even without a JAR download.
@@ -299,7 +276,6 @@ jobs:
               assets+=(GeoGebra-Classic-5-Windows-update.zip{,.sha256})
             fi
           else
-            notes+=" This installer has automatic update checks disabled because no release signing key was configured."
             latest=false
           fi
           flags=()
@@ -307,10 +283,6 @@ jobs:
             flags+=(--prerelease)
             latest=false
           fi
-          if [[ "$RELEASE_TAG" == preview-tool-icons-* ]]; then
-            notes+=" Custom tool icons retain their original bitmap when saved and scale with the toolbar on high-DPI displays."
-          fi
           gh release create "$RELEASE_TAG" "${assets[@]}" "${flags[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --latest="$latest" \
-            --title "GeoGebra Classic 5 ($RELEASE_TAG)" \
-            --notes "$notes"
+            --title "GeoGebra Classic 5 ($RELEASE_TAG)"
