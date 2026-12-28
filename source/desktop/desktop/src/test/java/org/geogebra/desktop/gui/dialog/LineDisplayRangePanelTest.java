@@ -51,8 +51,10 @@ class LineDisplayRangePanelTest extends BaseUnitTest {
 			var checkbox = (JCheckBox) panel.getComponent(0);
 			assertTrue(slider.isVisible());
 			assertFalse(slider.isEnabled());
+			assertFalse(checkbox.isSelected());
 			checkbox.doClick();
 			assertTrue(slider.isEnabled());
+			assertEquals(0, slider.getValue());
 			assertTrue(first.isDisplayRangeLimited());
 			assertTrue(second.isDisplayRangeLimited());
 			slider.setValueIsAdjusting(true);

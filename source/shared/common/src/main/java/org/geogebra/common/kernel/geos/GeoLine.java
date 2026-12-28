@@ -110,7 +110,7 @@ public class GeoLine extends GeoVec3D
 	/** list of points on this line */
 	protected ArrayList<GeoPoint> pointsOnLine;
 
-	public static final int DEFAULT_EXTENSION_PERCENT = 10;
+	public static final int DEFAULT_EXTENSION_PERCENT = 0;
 	private boolean displayRangeLimited;
 	private int extensionPercent = DEFAULT_EXTENSION_PERCENT;
 

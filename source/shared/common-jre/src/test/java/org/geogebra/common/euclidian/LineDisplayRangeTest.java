@@ -46,8 +46,16 @@ class LineDisplayRangeTest extends BaseEuclidianControllerTest {
 		add("A=(2,-3)");
 		add("B=(6,-3)");
 		line = add("f=Line(A,B)");
+		assertFalse(line.isDisplayRangeLimited());
 		line.setDisplayRangeLimited(true);
-		line.setExtensionPercent(0);
+		assertEquals(0, line.getExtensionPercent());
+	}
+
+	@Test
+	void zeroExtensionSurvivesReload() {
+		String xml = getApp().getXML();
+		getApp().setXML(xml, true);
+		assertEquals(0, ((GeoLine) lookup("f")).getExtensionPercent());
 	}
 
 	@Test
@@ -263,6 +271,7 @@ class LineDisplayRangeTest extends BaseEuclidianControllerTest {
 		assertNull(LineDisplayRange.of(vertical, view));
 		GeoPoint second = add("D=Point(g)");
 		second.setCoords(4, -102, 1);
+		vertical.setExtensionPercent(10);
 		LineDisplayRange range = LineDisplayRange.of(vertical, view);
 		assertEquals(8, Math.max(range.y1(), range.y2()), 0.001);
 		assertEquals(-112, Math.min(range.y1(), range.y2()), 0.001);
