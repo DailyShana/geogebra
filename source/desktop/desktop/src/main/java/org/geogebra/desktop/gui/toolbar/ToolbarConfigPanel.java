@@ -229,7 +229,7 @@ public class ToolbarConfigPanel extends JPanel implements ActionListener, TreeEx
 			if (selRow > 0) { // not root
 				if (selNode.isLeaf()) {
 					Object userOb = selNode.getUserObject();
-					if (userOb != null) {
+					if (userOb != null && !Objects.equals(userOb, ToolBar.SEPARATOR)) {
 						toolListModel.addElement((Integer) userOb);
 					}
 				} else {
