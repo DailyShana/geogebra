@@ -543,6 +543,12 @@ public class PropertiesViewD extends PropertiesView implements SetLabels {
 
 	@Override
 	public void reset() {
+		if (euclidianPanel != null) {
+			euclidianPanel.updateProjectiveGeometry();
+		}
+		if (euclidianPanel2 != null) {
+			euclidianPanel2.updateProjectiveGeometry();
+		}
 		getObjectPanel().getTree().repaint();
 	}
 

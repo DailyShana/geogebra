@@ -37,6 +37,7 @@ class HomogeneousPointTest extends BaseUnitTest {
 
 	@Test
 	void createsPlanarPointsAndLine() {
+		getKernel().setProjectiveGeometryEnabled(true);
 		GeoPoint a = addAvInput("A=(1:4:5)");
 		GeoPoint b = addAvInput("B=(2:3:0)");
 		assertEquals(0.2, a.getInhomX(), 1E-10);
@@ -56,6 +57,7 @@ class HomogeneousPointTest extends BaseUnitTest {
 
 	@Test
 	void weightSurvivesReloadAndChangesSign() {
+		getKernel().setProjectiveGeometryEnabled(true);
 		addAvInput("t=2");
 		GeoPoint p = addAvInput("P=(2 : 3 : t-1)");
 		assertEquals(2, p.getInhomX());

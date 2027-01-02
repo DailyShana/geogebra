@@ -203,6 +203,17 @@ public class Kernel implements SpecialPointsListener, ConstructionStepper {
 
 	// Continuity on or off, default: false since V3.0
 	private boolean continuous = false;
+	private boolean projectiveGeometry;
+
+	/** @return whether this document uses projective geometry */
+	public boolean isProjectiveGeometryEnabled() {
+		return projectiveGeometry;
+	}
+
+	/** @param enabled whether to enable projective geometry for this document */
+	public void setProjectiveGeometryEnabled(boolean enabled) {
+		projectiveGeometry = enabled;
+	}
 	/** Whether to move point on path together with path */
 	public PathRegionHandling usePathAndRegionParameters = PathRegionHandling.ON;
 
@@ -3065,6 +3076,7 @@ public class Kernel implements SpecialPointsListener, ConstructionStepper {
 	 *            file otherwise the GlobalJavascript is wrongly deleted)
 	 */
 	public synchronized void clearConstruction(boolean clearScripts) {
+		projectiveGeometry = false;
 
 		if (clearScripts) {
 			resetLibraryJavaScript();
@@ -4497,6 +4509,10 @@ public class Kernel implements SpecialPointsListener, ConstructionStepper {
 			// it's important we pick up errors involving this quickly
 			Log.error("file has 3D objects");
 			sb.startTag("uses3D").attr("val", true).endTag();
+		}
+
+		if (!asPreference && isProjectiveGeometryEnabled()) {
+			sb.startTag("projectiveGeometry").attr("val", true).endTag();
 		}
 
 		// continuity: true or false, since V3.0

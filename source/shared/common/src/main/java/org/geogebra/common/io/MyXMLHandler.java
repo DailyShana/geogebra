@@ -1717,6 +1717,9 @@ public class MyXMLHandler implements DocHandler {
 			case "angleFromInvTrig":
 				handleKernelInvTrig(attrs);
 				break;
+			case "projectiveGeometry":
+				kernel.setProjectiveGeometryEnabled(parseBoolean(attrs.get("val")));
+				break;
 			case "continuous":
 				handleKernelContinuous(attrs);
 				break;

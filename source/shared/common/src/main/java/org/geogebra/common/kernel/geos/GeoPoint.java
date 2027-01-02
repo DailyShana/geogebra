@@ -1468,6 +1468,12 @@ public class GeoPoint extends GeoPointVector
 			}
 		}
 
+		// Preserve the coordinates for editing and serialization even in affine mode.
+		if (isInfinite() && !kernel.isProjectiveGeometryEnabled()
+				&& tpl != StringTemplate.editTemplate && !tpl.isForEditorParser()
+				&& !tpl.hasType(ExpressionNodeConstants.StringType.GEOGEBRA_XML)) {
+			return "?";
+		}
 		if (isInfinite() || getToStringMode() == Kernel.COORD_HOMOGENEOUS) {
 			return isDefined ? tpl.leftBracket(getLoc()) + kernel.format(x, tpl) + ":"
 					+ kernel.format(y, tpl) + ":" + kernel.format(z, tpl)
