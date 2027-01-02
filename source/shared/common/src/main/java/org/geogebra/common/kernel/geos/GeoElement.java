@@ -4185,7 +4185,7 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 	@Override
 	public String getLaTeXdescription() {
 		if (strLaTeXneedsUpdate) {
-			if (isDefined() && !isInfinite()) {
+			if (isDefined() && (!isInfinite() || this instanceof GeoPoint)) {
 				strLaTeX = toLaTeXString(false, StringTemplate.latexTemplate);
 			} else {
 				strLaTeX = "?";
@@ -4262,7 +4262,9 @@ public abstract class GeoElement extends ConstructionElement implements GeoEleme
 			return null;
 		}
 		// handle undefined
-		if (algebraDesc.contains(":") && !geo.isGeoText()) {
+		int colon = algebraDesc.indexOf(':');
+		int equals = algebraDesc.indexOf('=');
+		if (colon >= 0 && (equals < 0 || colon < equals) && !geo.isGeoText()) {
 			if (includeLHS) {
 				sb.append(getAssignmentLHS(tpl)).append(tpl.getColonAssignment());
 			}

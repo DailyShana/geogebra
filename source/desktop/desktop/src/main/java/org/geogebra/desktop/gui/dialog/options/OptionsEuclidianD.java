@@ -66,6 +66,7 @@ import org.geogebra.desktop.gui.NumberComboBox;
 import org.geogebra.desktop.gui.dialog.AxesStyleListRenderer;
 import org.geogebra.desktop.gui.dialog.DashListRenderer;
 import org.geogebra.desktop.gui.inputfield.MyTextFieldD;
+import org.geogebra.desktop.gui.layout.DockPanelD;
 import org.geogebra.desktop.gui.util.FullWidthLayout;
 import org.geogebra.desktop.gui.util.LayoutUtil;
 import org.geogebra.desktop.gui.view.consprotocol.ConstructionProtocolNavigationD;
@@ -108,6 +109,8 @@ public class OptionsEuclidianD<T extends EuclidianView> extends OptionsEuclidian
 	protected JPanel axesOptionsPanel;
 
 	private JPanel consProtocolPanel;
+	private JPanel projectiveGeometryPanel;
+	private JCheckBox cbProjectiveGeometry;
 
 	protected JPanel miscPanel;
 
@@ -457,6 +460,17 @@ public class OptionsEuclidianD<T extends EuclidianView> extends OptionsEuclidian
 		basicPanel.setLayout(new FullWidthLayout());
 		addDimPanel(basicPanel);
 		basicPanel.add(axesOptionsPanel);
+		if (view.getViewID() == AppD.VIEW_EUCLIDIAN
+				|| view.getViewID() == AppD.VIEW_EUCLIDIAN2) {
+			projectiveGeometryPanel = new JPanel();
+			projectiveGeometryPanel.setLayout(new BoxLayout(projectiveGeometryPanel,
+					BoxLayout.Y_AXIS));
+			cbProjectiveGeometry = new JCheckBox();
+			cbProjectiveGeometry.setSelected(kernel.isProjectiveGeometryEnabled());
+			cbProjectiveGeometry.addActionListener(e -> applyProjectiveGeometry());
+			projectiveGeometryPanel.add(LayoutUtil.flowPanel(cbProjectiveGeometry));
+			basicPanel.add(projectiveGeometryPanel);
+		}
 		basicPanel.add(consProtocolPanel);
 		basicPanel.add(miscPanel);
 
@@ -640,8 +654,16 @@ public class OptionsEuclidianD<T extends EuclidianView> extends OptionsEuclidian
 		cbGridType.addActionListener(this);
 	}
 
+	/** Refresh the document setting without changing other controls. */
+	public void updateProjectiveGeometry() {
+		if (cbProjectiveGeometry != null) {
+			cbProjectiveGeometry.setSelected(kernel.isProjectiveGeometryEnabled());
+		}
+	}
+
 	@Override
 	public void updateGUI() {
+		updateProjectiveGeometry();
 		updateBackgroundColor(view.getBackgroundCommon());
 		cbTooltips.removeActionListener(this);
 		cbAxesStyle.removeActionListener(this);
@@ -715,7 +737,11 @@ public class OptionsEuclidianD<T extends EuclidianView> extends OptionsEuclidian
 		xAxisPanel.setLabels();
 		yAxisPanel.setLabels();
 
-		// construction protocol panel
+		if (projectiveGeometryPanel != null) {
+			projectiveGeometryPanel.setBorder(
+					LayoutUtil.titleBorder(loc.getMenu("ProjectiveGeometry")));
+			cbProjectiveGeometry.setText(loc.getMenu("EnableProjectiveGeometry"));
+		}
 		consProtocolPanel.setBorder(
 				LayoutUtil.titleBorder(loc.getMenu("ConstructionProtocolNavigation")));
 		ckShowNavbar.setText(loc.getMenu("Show"));
@@ -1039,11 +1065,29 @@ public class OptionsEuclidianD<T extends EuclidianView> extends OptionsEuclidian
 		tfMinY.setFont(font);
 		tfMaxY.setFont(font);
 
-		// construction protocol panel
+		if (projectiveGeometryPanel != null) {
+			projectiveGeometryPanel.setFont(font);
+			cbProjectiveGeometry.setFont(font);
+		}
 		consProtocolPanel.setFont(font);
 		ckShowNavbar.setFont(font);
 		ckNavPlay.setFont(font);
 		ckOpenConsProtocol.setFont(font);
+	}
+
+	private void applyProjectiveGeometry() {
+		boolean enabled = cbProjectiveGeometry.isSelected();
+		if (enabled == kernel.isProjectiveGeometryEnabled()) {
+			return;
+		}
+		kernel.setProjectiveGeometryEnabled(enabled);
+		kernel.updateConstruction(false);
+		app.setUnsaved();
+		// Floating properties windows already store an undo snapshot on close.
+		if (!(app.getLayout().getDockManager().getPanel(AppD.VIEW_PROPERTIES)
+				instanceof DockPanelD panel && panel.isInFrame())) {
+			app.storeUndoInfo();
+		}
 	}
 
 	@Override

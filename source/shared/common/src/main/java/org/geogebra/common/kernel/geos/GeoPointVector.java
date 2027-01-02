@@ -94,7 +94,8 @@ public abstract class GeoPointVector extends GeoVec3D implements CoordStyle {
 
 	@Override
 	public boolean hasSpecialEditor() {
-		return toStringMode != Kernel.COORD_COMPLEX
+		return toStringMode != Kernel.COORD_COMPLEX && toStringMode != Kernel.COORD_HOMOGENEOUS
+				&& !isInfinite()
 				&& (isIndependent() && getDefinition() == null
 						|| getDefinition() != null && getDefinition().unwrap() instanceof MyVecNDNode);
 	}

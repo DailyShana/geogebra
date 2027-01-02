@@ -535,8 +535,8 @@ public class EuclidianControllerCompanion {
 		if (movedPoint.isGeoElement3D()) {
 			oldCoords = oldCoords.copy();
 		}
-		movedPoint.setCoords(
-				DoubleUtil.checkDecimalFraction(ec.xRW), DoubleUtil.checkDecimalFraction(ec.yRW), 1.0);
+		movedPoint.setDragPosition(DoubleUtil.checkDecimalFraction(ec.xRW),
+				DoubleUtil.checkDecimalFraction(ec.yRW));
 
 		if (event.isAltDown()) {
 			double multiplier = movedPoint.getAnimationStep();

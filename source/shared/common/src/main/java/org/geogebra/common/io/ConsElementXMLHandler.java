@@ -75,6 +75,7 @@ import org.geogebra.common.kernel.geos.GeoMindMapNode;
 import org.geogebra.common.kernel.geos.GeoMindMapNode.NodeAlignment;
 import org.geogebra.common.kernel.geos.GeoNumberValue;
 import org.geogebra.common.kernel.geos.GeoNumeric;
+import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.geos.GeoPolyLine;
 import org.geogebra.common.kernel.geos.GeoStickyNote;
 import org.geogebra.common.kernel.geos.GeoSymbolic;
@@ -526,6 +527,12 @@ public class ConsElementXMLHandler {
 		switch (style) {
 			case "cartesian":
 				v.setCartesian();
+				break;
+			case "homogeneous":
+				if (!(geo instanceof GeoPoint)) {
+					return false;
+				}
+				v.setMode(Kernel.COORD_HOMOGENEOUS);
 				break;
 			case "polar":
 				v.setPolar();

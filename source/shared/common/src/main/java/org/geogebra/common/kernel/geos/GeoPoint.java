@@ -1468,7 +1468,18 @@ public class GeoPoint extends GeoPointVector
 			}
 		}
 
-		if (isInfinite() || (!isDefined && getToStringMode() == Kernel.COORD_COMPLEX)) {
+		// Preserve the coordinates for editing and serialization even in affine mode.
+		if (isInfinite() && !kernel.isProjectiveGeometryEnabled()
+				&& tpl != StringTemplate.editTemplate && !tpl.isForEditorParser()
+				&& !tpl.hasType(ExpressionNodeConstants.StringType.GEOGEBRA_XML)) {
+			return "?";
+		}
+		if (isInfinite() || getToStringMode() == Kernel.COORD_HOMOGENEOUS) {
+			return isDefined ? tpl.leftBracket(getLoc()) + kernel.format(x, tpl) + ":"
+					+ kernel.format(y, tpl) + ":" + kernel.format(z, tpl)
+					+ tpl.rightBracket(getLoc()) : "?";
+		}
+		if (!isDefined && getToStringMode() == Kernel.COORD_COMPLEX) {
 			return "?";
 		}
 
@@ -1696,7 +1707,9 @@ public class GeoPoint extends GeoPointVector
 	@Override
 	public GeoVec2D getVector() {
 		GeoVec2D ret = new GeoVec2D(kernel, inhomX, inhomY);
-		ret.setMode(getToStringMode());
+		if (getToStringMode() != Kernel.COORD_HOMOGENEOUS) {
+			ret.setMode(getToStringMode());
+		}
 		return ret;
 	}
 
@@ -1726,6 +1739,10 @@ public class GeoPoint extends GeoPointVector
 		switch (getToStringMode()) {
 			case Kernel.COORD_POLAR:
 				coordStyle(sb, "polar");
+				break;
+
+			case Kernel.COORD_HOMOGENEOUS:
+				coordStyle(sb, "homogeneous");
 				break;
 
 			case Kernel.COORD_COMPLEX:
@@ -2426,12 +2443,21 @@ public class GeoPoint extends GeoPointVector
 	}
 
 	@Override
+	public void setDragPosition(double x, double y) {
+		double weight = isIndependent() && isFinite() ? z : 1;
+		setCoords(x * weight, y * weight, weight);
+	}
+
+	@Override
 	public boolean movePoint(Coords rwTransVec, Coords endPosition) {
+		if (isInfinite()) {
+			return false;
+		}
 		boolean movedGeo;
 
 		final GeoPoint point = this;
 		if (endPosition != null) {
-			point.setCoords(endPosition.getX(), endPosition.getY(), 1);
+			point.setDragPosition(endPosition.getX(), endPosition.getY());
 			movedGeo = true;
 		}
 
@@ -2451,8 +2477,8 @@ public class GeoPoint extends GeoPointVector
 			double oldY = y;
 			double oldZ = z;
 			// set translated point coords
-			point.setCoords(x1, y1, 1);
-			movedGeo = x != oldX || y != oldY || oldZ != 1.0;
+			point.setDragPosition(x1, y1);
+			movedGeo = x != oldX || y != oldY || oldZ != z;
 		}
 
 		return movedGeo;

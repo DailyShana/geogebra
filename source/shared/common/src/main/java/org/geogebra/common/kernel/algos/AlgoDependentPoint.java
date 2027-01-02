@@ -20,6 +20,7 @@ import org.geogebra.common.kernel.Construction;
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.StringTemplate;
 import org.geogebra.common.kernel.arithmetic.ExpressionNode;
+import org.geogebra.common.kernel.arithmetic.HomogeneousPointNode;
 import org.geogebra.common.kernel.arithmetic.VectorValue;
 import org.geogebra.common.kernel.geos.GeoElement;
 import org.geogebra.common.kernel.geos.GeoPoint;
@@ -98,7 +99,12 @@ public class AlgoDependentPoint extends AlgoElement
 	@Override
 	public final void compute() {
 		try {
-			temp = ((VectorValue) P.getDefinition().evaluate(StringTemplate.defaultTemplate)).getVector();
+			VectorValue value = (VectorValue) P.getDefinition().evaluate(StringTemplate.defaultTemplate);
+			if (value instanceof HomogeneousPointNode coords) {
+				coords.updatePoint(P, P.getDefinition());
+				return;
+			}
+			temp = value.getVector();
 			if (Double.isInfinite(temp.getX()) || Double.isInfinite(temp.getY())) {
 				P.setUndefined();
 			} else {

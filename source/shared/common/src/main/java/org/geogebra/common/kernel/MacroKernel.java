@@ -269,6 +269,11 @@ public class MacroKernel extends Kernel {
 	}
 
 	@Override
+	public boolean isProjectiveGeometryEnabled() {
+		return parentKernel.isProjectiveGeometryEnabled();
+	}
+
+	@Override
 	public boolean isZvarAllowed() {
 		return parentKernel.isZvarAllowed();
 	}

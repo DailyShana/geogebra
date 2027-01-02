@@ -41,6 +41,7 @@ import org.geogebra.common.kernel.QuadraticEquationRepresentable;
 import org.geogebra.common.kernel.arithmetic.TextValue;
 import org.geogebra.common.kernel.geos.Animatable;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.geos.GeoElement.TraceModesEnum;
 import org.geogebra.common.kernel.geos.GeoLine;
 import org.geogebra.common.kernel.geos.GeoList;
@@ -148,7 +149,16 @@ public class ContextMenuGeoElementD extends ContextMenuGeoElement {
 		int mode = point.getToStringMode();
 		AbstractAction action;
 
+		if (mode != Kernel.COORD_HOMOGENEOUS
+				&& checkOneGeo().stream().allMatch(GeoPoint.class::isInstance)) {
+			addAction(getCoordAction("HomogeneousCoords", Kernel.COORD_HOMOGENEOUS));
+		}
+
 		switch (mode) {
+			case Kernel.COORD_HOMOGENEOUS:
+				addAction(getCoordAction("CartesianCoords", Kernel.COORD_CARTESIAN));
+				addAction(getCoordAction("PolarCoords", Kernel.COORD_POLAR));
+				break;
 			case Kernel.COORD_COMPLEX:
 			default:
 				return;
