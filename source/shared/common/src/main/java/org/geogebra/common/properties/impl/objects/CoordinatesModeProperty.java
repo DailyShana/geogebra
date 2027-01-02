@@ -18,11 +18,13 @@ package org.geogebra.common.properties.impl.objects;
 
 import static java.util.Map.entry;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.arithmetic.VectorNDValue;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.main.Localization;
 import org.geogebra.common.properties.impl.AbstractNamedEnumeratedProperty;
 import org.geogebra.common.properties.impl.objects.delegate.NotApplicablePropertyException;
@@ -41,12 +43,16 @@ public class CoordinatesModeProperty extends AbstractNamedEnumeratedProperty<Int
 		if (!(element instanceof VectorNDValue)) {
 			throw new NotApplicablePropertyException(element);
 		}
-		setNamedValues(List.of(
+		var modes = new ArrayList<>(List.of(
 				entry(Kernel.COORD_CARTESIAN, "CartesianCoords"),
 				entry(Kernel.COORD_POLAR, "PolarCoords"),
 				entry(Kernel.COORD_COMPLEX, "ComplexNumber"),
 				entry(Kernel.COORD_CARTESIAN_3D, "CartesianCoords3D"),
 				entry(Kernel.COORD_SPHERICAL, "Spherical")));
+		if (element instanceof GeoPoint) {
+			modes.add(entry(Kernel.COORD_HOMOGENEOUS, "HomogeneousCoords"));
+		}
+		setNamedValues(modes);
 		this.element = (VectorNDValue) element;
 	}
 

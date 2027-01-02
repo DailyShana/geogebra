@@ -5658,7 +5658,7 @@ public abstract class EuclidianController implements SpecialPointsListener {
 
 	protected void movePointWithOffset() {
 		if (movedGeoPoint != null) {
-			movedGeoPoint.setCoords(getSnappedRealCoordX(), getSnappedRealCoordY(), 1.0);
+			movedGeoPoint.setDragPosition(getSnappedRealCoordX(), getSnappedRealCoordY());
 			movedGeoPoint.updateCascade();
 		}
 	}

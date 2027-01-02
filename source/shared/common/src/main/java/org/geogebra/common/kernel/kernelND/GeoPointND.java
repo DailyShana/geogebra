@@ -186,6 +186,11 @@ public interface GeoPointND
 	 */
 	void setCoords(double x, double y, double z);
 
+	/** Move to a Cartesian position in the graphics view. */
+	default void setDragPosition(double x, double y) {
+		setCoords(x, y, 1);
+	}
+
 	/**
 	 * Sets homogeneous coordinates and updates inhomogeneous coordinates
 	 *

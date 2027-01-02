@@ -336,6 +336,7 @@ public class ExpressionNode extends ValidExpression
 				|| ev instanceof FunctionNVar
 				|| ev instanceof Equation
 				|| ev instanceof MyVecNode
+				|| ev instanceof HomogeneousPointNode
 				|| ev instanceof MyVec3DNode) {
 			ret = ev.deepCopy(kernel);
 		} else {
@@ -3108,6 +3109,11 @@ public class ExpressionNode extends ValidExpression
 		if (ev instanceof ExpressionNode) {
 			return ((ExpressionNode) ev).containsFreeFunctionVariableOtherThan(vars);
 		}
+		if (ev instanceof HomogeneousPointNode point) {
+			return checkForFreeVars(point.getChild(0), vars)
+					|| checkForFreeVars(point.getChild(1), vars)
+					|| checkForFreeVars(point.getChild(2), vars);
+		}
 		if (ev instanceof MyVecNode) {
 			return checkForFreeVars(((MyVecNode) ev).getX(), vars)
 					|| checkForFreeVars(((MyVecNode) ev).getY(), vars);
@@ -3138,6 +3144,11 @@ public class ExpressionNode extends ValidExpression
 		}
 		if (ev instanceof ExpressionNode) {
 			return ((ExpressionNode) ev).containsFreeFunctionVariable(name);
+		}
+		if (ev instanceof HomogeneousPointNode point) {
+			return checkForFreeVars(point.getChild(0), name)
+					|| checkForFreeVars(point.getChild(1), name)
+					|| checkForFreeVars(point.getChild(2), name);
 		}
 		if (ev instanceof MyVecNode) {
 			return checkForFreeVars(((MyVecNode) ev).getX(), name)

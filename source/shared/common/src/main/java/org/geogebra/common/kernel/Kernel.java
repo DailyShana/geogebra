@@ -223,6 +223,8 @@ public class Kernel implements SpecialPointsListener, ConstructionStepper {
 	public static final int COORD_SPHERICAL = 7;
 	/** Angle type: degrees/minutes/Seconds */
 	public static final int ANGLE_DEGREES_MINUTES_SECONDS = 8;
+	/** Homogeneous coordinates of a point in the plane. */
+	public static final int COORD_HOMOGENEOUS = 9;
 
 	/** 2*Pi */
 	public static final double PI_2 = 2.0 * Math.PI;

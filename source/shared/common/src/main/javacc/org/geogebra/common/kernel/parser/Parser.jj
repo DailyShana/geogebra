@@ -1555,7 +1555,10 @@ ExpressionValue numVecVariable():
     }
 |
   // spreadsheet range like A1:B2
-  LOOKAHEAD (3)
+  // A1:B1:C1 in a tuple denotes three coordinates, not a cell range.
+  LOOKAHEAD (3, spreadsheetRange(),
+      { getToken(1).kind == SPREADSHEET_LABEL && !":".equals(getToken(4).image)
+        && (!":".equals(getToken(0).image) || getToken(4).kind == EOF) })
   ev = spreadsheetRange()
 |
     ( c = <SPREADSHEET_LABEL> | c = <LABEL> )
@@ -1880,6 +1883,7 @@ ExpressionNode functionOrCommand():
  *  tuple = ( expression, expression )
  *  tuple = ( expression, expression, expression )
  * | and ; can be used instead of ,
+ * (expression:expression:expression) denotes a planar homogeneous point.
  *
  * @return expression node or vector node (2D or 3D)
  */
@@ -1893,6 +1897,7 @@ ExpressionValue tuple():
     "(" x = expressionOrEquation() (
            (  sep = <COMMA> y = expressionOrEquation() (<COMMA> z = expressionnode())?   )
         |  (  sep = <VERTICAL_BAR> y = expressionOrEquation() (<VERTICAL_BAR> z = expressionnode())? )
+        |  (  sep = ":" y = expressionnode() ":" z = expressionnode() )
         |  (  sep = <POLAR_SEPARATOR> y = expressionOrEquation() (<POLAR_SEPARATOR> z = expressionnode())?  )
         )? ")"
     {
@@ -1911,6 +1916,8 @@ ExpressionValue tuple():
                 ret.setPolarCoords(x, y);
             }
             return ifStructuresEnabled(ret);
+        } else if (":".equals(sep.image)) {
+            return ifStructuresEnabled(new HomogeneousPointNode(kernel, x, y, z));
         } else {
             MyVec3DNode ret = new MyVec3DNode(kernel, x, y, z);
             if (sep.kind == POLAR_SEPARATOR) {

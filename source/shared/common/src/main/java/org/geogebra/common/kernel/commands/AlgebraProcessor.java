@@ -65,6 +65,7 @@ import org.geogebra.common.kernel.arithmetic.FunctionNVar;
 import org.geogebra.common.kernel.arithmetic.FunctionVarCollector;
 import org.geogebra.common.kernel.arithmetic.FunctionVariable;
 import org.geogebra.common.kernel.arithmetic.FunctionalNVar;
+import org.geogebra.common.kernel.arithmetic.HomogeneousPointNode;
 import org.geogebra.common.kernel.arithmetic.Inspecting;
 import org.geogebra.common.kernel.arithmetic.MyDouble;
 import org.geogebra.common.kernel.arithmetic.MyList;
@@ -3555,6 +3556,22 @@ public class AlgebraProcessor {
 	private GeoElement[] processPointVector(
 			ExpressionNode n, ExpressionValue evaluate, EvalInfo info) {
 		String label = n.getLabel();
+		if (evaluate instanceof HomogeneousPointNode coords) {
+			n.setForcePoint();
+			GeoPoint point;
+			if (n.any(Inspecting::isDynamicGeoElement)) {
+				point = dependentPoint(n, false);
+			} else {
+				point = new GeoPoint(cons);
+				coords.updatePoint(point, n);
+			}
+			geoElementSetups.forEach(setup -> setup.applyTo(point));
+			point.setMode(Kernel.COORD_HOMOGENEOUS);
+			if (info.isLabelOutput()) {
+				point.setLabel(label);
+			}
+			return new GeoElement[] {point};
+		}
 		if (evaluate instanceof MyVecNode) {
 			// force vector for CAS vector GGB-1492
 			if (((MyVecNode) evaluate).isCASVector()) {

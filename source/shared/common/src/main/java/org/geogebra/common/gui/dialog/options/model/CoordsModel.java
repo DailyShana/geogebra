@@ -21,6 +21,7 @@ import java.util.List;
 
 import org.geogebra.common.kernel.Kernel;
 import org.geogebra.common.kernel.geos.GeoElement;
+import org.geogebra.common.kernel.geos.GeoPoint;
 import org.geogebra.common.kernel.kernelND.CoordStyle;
 import org.geogebra.common.main.App;
 import org.geogebra.common.main.Localization;
@@ -28,7 +29,8 @@ import org.geogebra.common.plugin.EventType;
 
 public class CoordsModel extends MultipleOptionsModel {
 
-	private List<Integer> coordValues;
+	private final List<Integer> coordValues;
+	private boolean showHomogeneous;
 
 	public CoordsModel(App app) {
 		super(app);
@@ -37,7 +39,7 @@ public class CoordsModel extends MultipleOptionsModel {
 				Kernel.COORD_POLAR,
 				Kernel.COORD_COMPLEX,
 				Kernel.COORD_CARTESIAN_3D,
-				Kernel.COORD_SPHERICAL);
+				Kernel.COORD_SPHERICAL, Kernel.COORD_HOMOGENEOUS);
 	}
 
 	@Override
@@ -61,8 +63,16 @@ public class CoordsModel extends MultipleOptionsModel {
 
 	@Override
 	public void updateProperties() {
-		CoordStyle geo0 = getCoordStyleAt(0);
-		getListener().setSelectedIndex(coordValues.indexOf(geo0.getToStringMode()));
+		boolean planarPoints = hasGeos();
+		for (int i = 0; i < getGeosLength(); i++) {
+			planarPoints &= getGeoAt(i) instanceof GeoPoint;
+		}
+		if (planarPoints != showHomogeneous) {
+			showHomogeneous = planarPoints;
+			getListener().clearItems();
+			fillModes(app.getLocalization());
+		}
+		super.updateProperties();
 	}
 
 	@Override
@@ -72,23 +82,27 @@ public class CoordsModel extends MultipleOptionsModel {
 
 	@Override
 	public List<String> getChoices(Localization loc) {
-		return Arrays.asList(
+		List<String> modes = Arrays.asList(
 				loc.getMenu("CartesianCoords"), // index 0
 				loc.getMenu("PolarCoords"), // index 1
 				loc.getMenu("ComplexNumber"), // index 2
 				loc.getMenu("CartesianCoords3D"), // index 3
-				loc.getMenu("Spherical")); // index 4
+				loc.getMenu("Spherical"),
+				loc.getMenu("HomogeneousCoords"));
+		return showHomogeneous ? modes : modes.subList(0, modes.size() - 1);
 	}
 
 	@Override
 	protected void apply(int index, int value) {
+		if (value < 0 || (!showHomogeneous && value == coordValues.size() - 1)) {
+			return;
+		}
 		getCoordStyleAt(index).setMode(coordValues.get(value));
 		getGeoAt(index).updateRepaint();
 	}
 
 	@Override
 	public int getValueAt(int index) {
-		// not used
-		return 0;
+		return coordValues.indexOf(getCoordStyleAt(index).getToStringMode());
 	}
 }
